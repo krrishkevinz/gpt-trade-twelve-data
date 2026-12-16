@@ -228,6 +228,120 @@ app.post("/api/signal", async (req, res) => {
   }
 });
 
+// Backtest endpoint
+app.post("/api/backtest", async (req, res) => {
+  try {
+    const symbol = req.body.symbol || "EUR/USD";
+    const interval = req.body.timeframe || "15min";
+    const style = req.body.style || "swing";
+    const apiKey = req.body.apiKey || req.body.apikey || process.env.TWELVE_DATA_API_KEY;
+
+    if (!apiKey) {
+      return res.status(400).json({ error: "API key required" });
+    }
+
+    const url = new URL("https://api.twelvedata.com/time_series");
+    url.searchParams.set("symbol", symbol);
+    url.searchParams.set("interval", interval);
+    url.searchParams.set("outputsize", "500");
+    url.searchParams.set("apikey", apiKey);
+
+    const response = await fetch(url);
+    const data = await response.json();
+
+    if (!response.ok || data.status === "error" || !data.values) {
+      return res.status(502).json({ error: data.message || "Data unavailable" });
+    }
+
+    const candles = [...data.values].reverse();
+
+    let trades = [];
+    let wins = 0, losses = 0, timeouts = 0;
+
+    const riskMultiplier = style === "scalping" ? 1.2 : 1.8;
+    const maxHoldCandles = 20;
+
+    for (let i = 55; i < candles.length - maxHoldCandles; i++) {
+      const window = candles.slice(0, i + 1);
+      const closes = window.map(c => Number(c.close));
+      const highs = window.map(c => Number(c.high));
+      const lows = window.map(c => Number(c.low));
+
+      const fast = ema(closes, 20);
+      const slow = ema(closes, 50);
+      const momentum = closes.at(-1) - closes.at(-6);
+      const rsiVal = wilderRsi(closes, 14);
+      const last = closes.at(-1);
+
+      let atr = 0;
+      for (let j = Math.max(1, window.length - 14); j < window.length; j++) {
+        atr += Math.max(
+          highs[j] - lows[j],
+          Math.abs(highs[j] - closes[j - 1]),
+          Math.abs(lows[j] - closes[j - 1])
+        );
+      }
+      atr /= 14;
+
+      let score = 0;
+      if (fast > slow) score++;
+      if (fast < slow) score--;
+      if (last > fast) score++;
+      if (last < fast) score--;
+      if (momentum > 0) score++;
+      if (momentum < 0) score--;
+      if (rsiVal > 52 && rsiVal < 70) score++;
+      if (rsiVal < 48 && rsiVal > 30) score--;
+
+      const direction = score >= 2 ? "BUY" : score <= -2 ? "SELL" : "MIXED";
+      if (direction === "MIXED") continue;
+
+      const entry = last;
+      const stopDistance = Math.max(atr * riskMultiplier, entry * 0.0001);
+      const rewardDistance = stopDistance * 2;
+      const sl = direction === "BUY" ? entry - stopDistance : entry + stopDistance;
+      const tp = direction === "BUY" ? entry + rewardDistance : entry - rewardDistance;
+
+      let outcome = "TIMEOUT";
+      for (let k = i + 1; k <= i + maxHoldCandles && k < candles.length; k++) {
+        const h = Number(candles[k].high);
+        const l = Number(candles[k].low);
+
+        if (direction === "BUY") {
+          if (l <= sl) { outcome = "LOSS"; break; }
+          if (h >= tp) { outcome = "WIN"; break; }
+        } else {
+          if (h >= sl) { outcome = "LOSS"; break; }
+          if (l <= tp) { outcome = "WIN"; break; }
+        }
+      }
+
+      if (outcome === "WIN") wins++;
+      else if (outcome === "LOSS") losses++;
+      else timeouts++;
+
+      trades.push({ direction, entry, sl, tp, outcome });
+    }
+
+    const total = trades.length;
+    const winRate = total > 0 ? ((wins / total) * 100).toFixed(1) : "0.0";
+
+    res.json({
+      symbol,
+      timeframe: interval,
+      style,
+      totalTrades: total,
+      wins,
+      losses,
+      timeouts,
+      winRate: winRate + "%"
+    });
+
+  } catch (error) {
+    res.status(502).json({ error: error.message || "Backtest failed" });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`GPT Trade Pro running on port ${PORT}`);
