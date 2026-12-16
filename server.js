@@ -74,17 +74,35 @@ function analyse(candles) {
   }
   atr /= 14;
 
+  // --- FILTER 1: Range filter (EMA gap must be meaningful) ---
+  const emaGap = Math.abs(fast - slow);
+  const isRanging = emaGap < atr * 0.25;
+
+  // --- FILTER 2: Momentum must be meaningful ---
+  const strongMomentum = Math.abs(momentum) >= atr * 0.35;
+
+  // --- FILTER 3: No buying overbought / no selling oversold ---
+  const rsiBlocksBuy = rsi > 70;
+  const rsiBlocksSell = rsi < 30;
+
   let score = 0;
-  if (fast > slow) score++;
-  if (fast < slow) score--;
-  if (last > fast) score++;
-  if (last < fast) score--;
-  if (momentum > 0) score++;
-  if (momentum < 0) score--;
+  if (!isRanging) {
+    if (fast > slow) score += 2;
+    if (fast < slow) score -= 2;
+    if (last > fast) score++;
+    if (last < fast) score--;
+  }
+  if (strongMomentum) {
+    if (momentum > 0) score += 2;
+    if (momentum < 0) score -= 2;
+  }
   if (rsi > 52 && rsi < 70) score++;
   if (rsi < 48 && rsi > 30) score--;
 
-  const direction = score >= 2 ? "BUY" : score <= -2 ? "SELL" : "MIXED";
+  let direction = "MIXED";
+  if (score >= 3 && !rsiBlocksBuy) direction = "BUY";
+  if (score <= -3 && !rsiBlocksSell) direction = "SELL";
+  if (isRanging) direction = "MIXED";
 
   const recentHigh = Math.max(...highs.slice(-20));
   const recentLow = Math.min(...lows.slice(-20));
@@ -92,7 +110,8 @@ function analyse(candles) {
   return {
     direction, score, last, fast, slow,
     momentum, rsi, atr,
-    recentHigh, recentLow
+    recentHigh, recentLow,
+    isRanging
   };
 }
 
@@ -156,13 +175,14 @@ app.post("/api/signal", async (req, res) => {
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
     const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
+    // Require at least 5 of 7 timeframes aligned (stricter)
     let signal = "NO SETUP";
-    if (buys >= 4 && a.direction === "BUY") signal = "BUY";
-    if (sells >= 4 && a.direction === "SELL") signal = "SELL";
+    if (buys >= 5 && a.direction === "BUY") signal = "BUY";
+    if (sells >= 5 && a.direction === "SELL") signal = "SELL";
 
     if (signal === "NO SETUP") {
       return res.status(422).json({
-        error: "No confirmed setup. Timeframes are mixed or insufficiently aligned."
+        error: "No confirmed setup. Need at least 5 aligned timeframes."
       });
     }
 
@@ -190,13 +210,13 @@ app.post("/api/signal", async (req, res) => {
       { name: "Move in selected timeframe", value: ((a.momentum / a.last) * 100).toFixed(3) + "%" },
       { name: "Level above / below", value: a.recentHigh.toFixed(precision) + " / " + a.recentLow.toFixed(precision) },
       { name: "Session", value: "Session information not supplied by feed" },
-      { name: "Summary", value: `${buys} bullish / ${sells} bearish timeframes` }
+      { name: "Summary", value: `${buys} bullish / ${sells} bearish / ${mixed} mixed timeframes` }
     ];
 
     const forecasts = results.map(item => {
       const x = item.analysis;
       const baseDir = x.momentum >= 0 ? "UP" : "DOWN";
-      const scoreStrength = Math.min(85, 50 + Math.abs(x.score) * 7);
+      const scoreStrength = Math.min(85, 50 + Math.abs(x.score) * 6);
 
       const candle1Dir = baseDir;
       const candle2Dir = x.rsi > 65 ? "DOWN"
@@ -260,7 +280,14 @@ async function runBacktest(req, res) {
     let wins = 0, losses = 0, timeouts = 0;
 
     const riskMultiplier = style === "scalping" ? 1.2 : 1.8;
-    const maxHoldCandles = 20;
+    // Realistic max hold based on timeframe
+    const maxHoldCandles =
+      interval === "1min" ? 30 :
+      interval === "5min" ? 40 :
+      interval === "15min" ? 40 :
+      interval === "30min" ? 40 :
+      interval === "1h" ? 60 :
+      interval === "4h" ? 60 : 50;
 
     for (let i = 55; i < candles.length - maxHoldCandles; i++) {
       const window = candles.slice(0, i + 1);
@@ -284,17 +311,31 @@ async function runBacktest(req, res) {
       }
       atr /= 14;
 
+      const emaGap = Math.abs(fast - slow);
+      const isRanging = emaGap < atr * 0.25;
+      const strongMomentum = Math.abs(momentum) >= atr * 0.35;
+      const rsiBlocksBuy = rsiVal > 70;
+      const rsiBlocksSell = rsiVal < 30;
+
       let score = 0;
-      if (fast > slow) score++;
-      if (fast < slow) score--;
-      if (last > fast) score++;
-      if (last < fast) score--;
-      if (momentum > 0) score++;
-      if (momentum < 0) score--;
+      if (!isRanging) {
+        if (fast > slow) score += 2;
+        if (fast < slow) score -= 2;
+        if (last > fast) score++;
+        if (last < fast) score--;
+      }
+      if (strongMomentum) {
+        if (momentum > 0) score += 2;
+        if (momentum < 0) score -= 2;
+      }
       if (rsiVal > 52 && rsiVal < 70) score++;
       if (rsiVal < 48 && rsiVal > 30) score--;
 
-      const direction = score >= 2 ? "BUY" : score <= -2 ? "SELL" : "MIXED";
+      let direction = "MIXED";
+      if (score >= 3 && !rsiBlocksBuy) direction = "BUY";
+      if (score <= -3 && !rsiBlocksSell) direction = "SELL";
+      if (isRanging) direction = "MIXED";
+
       if (direction === "MIXED") continue;
 
       const entry = last;
