@@ -1,4 +1,4 @@
-import express from "cors";
+import express from "express";
 import cors from "cors";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
