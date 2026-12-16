@@ -180,7 +180,7 @@ app.post("/api/signal", async (req, res) => {
     const stopLoss = signal === "BUY" ? entry - stopDistance : entry + stopDistance;
     const takeProfit = signal === "BUY" ? entry + rewardDistance : entry - rewardDistance;
 
-    const precision = entry < 1 ? 5 : 3;
+    const precision = entry > 500 ? 2 : entry > 50 ? 3 : entry > 5 ? 4 : 5;
 
     const readings = [
       { name: "Trend", value: a.direction === "MIXED" ? "Mixed" : a.direction },
