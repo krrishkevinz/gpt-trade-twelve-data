@@ -183,7 +183,7 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <label>Analysis timeframe</label>
 <select id="tf">
 <option value="1min">1min</option>
-<option value="5min" selected>5min</option>
+<option value="5min">5min</option>
 <option value="15min">15min</option>
 <option value="30min">30min</option>
 <option value="1h">1h</option>
@@ -191,6 +191,12 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <option value="1day">1day</option>
 </select>
 <p class="note">The scanner checks 1m, 5m, 15m, 30m, 1h, 4h and 1D where supported by your data provider.</p>
+</div>
+
+<div class="panel">
+<h3>Automatic scanning</h3>
+<label><input type="checkbox" id="autoRefresh" checked> Auto-refresh every 60 seconds</label>
+<p class="note">When enabled, the app automatically checks for a new setup while open on the Signals screen.</p>
 </div>
 
 <div class="panel">
@@ -228,6 +234,8 @@ let selectedExpirySeconds=300;
 let expiryEndsAt=0;
 let expiryInterval=null;
 let toastTimer=null;
+let autoRefreshTimer=null;
+let currentActiveSignal=null;
 
 const $=id=>document.getElementById(id);
 
@@ -318,6 +326,7 @@ stopExpiryTimer();
 bar.classList.add('expired');
 text.textContent='EXPIRED — refresh for new signal';
 resetSignalUI('Signal expired');
+currentActiveSignal=null;
 expiryAlert();
 toast('Expiry reached — refresh for a new signal');
 return;
@@ -358,6 +367,7 @@ let i=choices.indexOf(pair);
 pair=choices[(i+1)%choices.length];
 $('assetName').textContent=pair;
 $('currentTab').textContent='★ '+pair+' ...';
+currentActiveSignal=null;
 };
 
 $('apiKey').value=localStorage.getItem('gptTradeApiKey')||'';
@@ -371,6 +381,13 @@ toast('API key saved');
 $('autoTrade').checked=localStorage.getItem('gptAutoTrade')==='true';
 $('autoTrade').onchange=()=>{
 localStorage.setItem('gptAutoTrade',$('autoTrade').checked?'true':'false');
+};
+
+// Auto-refresh setting
+$('autoRefresh').checked=localStorage.getItem('gptAutoRefresh')!=='false';
+$('autoRefresh').onchange=()=>{
+localStorage.setItem('gptAutoRefresh',$('autoRefresh').checked?'true':'false');
+setupAutoRefresh();
 };
 
 function getApiKey(){
@@ -453,39 +470,71 @@ $('strengthText').textContent='—';
 ['bar1','bar2','bar3'].forEach(id=>$(id).classList.remove('on'));
 }
 
-$('scan').onclick=async()=>{
+async function runManualScan(isAuto=false){
 if(!getApiKey()){
-$('status').textContent='Open Settings and add your Twelve Data API key.';
+if(!isAuto)$('status').textContent='Open Settings and add your Twelve Data API key.';
 return;
 }
+if(!isAuto){
 $('scan').disabled=true;
 $('scan').textContent='Analysing market…';
 $('status').textContent='Fetching live candle data…';
+}
 
 try{
 const data=await requestSignal(pair);
 if(data.noSetup){
+if(!isAuto){
 resetSignalUI();
 stopExpiryTimer();
 expiryEndsAt=0;
 $('expiryBar').classList.remove('expired');
 $('expiryText').textContent='No active signal';
 $('status').textContent=data.message;
+}
 return;
 }
 if(data.signal!=='BUY'&&data.signal!=='SELL')throw new Error('Backend did not return a valid BUY or SELL signal.');
+
+// Avoid re-alerting if same signal is already active
+const sigKey=data.signal+'|'+data.entry+'|'+data.stopLoss+'|'+data.takeProfit;
+if(isAuto && currentActiveSignal===sigKey){
+return;
+}
+
+currentActiveSignal=sigKey;
 showSignal(data);
 startExpiryTimer();
 signalAlert();
 toast(data.signal+' '+data.symbol+' · '+data.confidence+'% strength');
 }catch(error){
+if(!isAuto){
 resetSignalUI('Signal unavailable');
 $('status').textContent=error.message;
+}
 }finally{
+if(!isAuto){
 $('scan').disabled=false;
 $('scan').textContent='Refresh signal';
 }
-};
+}
+}
+
+$('scan').onclick=()=>runManualScan(false);
+
+function setupAutoRefresh(){
+if(autoRefreshTimer){
+clearInterval(autoRefreshTimer);
+autoRefreshTimer=null;
+}
+if($('autoRefresh').checked){
+autoRefreshTimer=setInterval(()=>{
+if(!scanningAll&&!$('dashboard').classList.contains('hidden')){
+runManualScan(true);
+}
+},60000);
+}
+}
 
 $('scanAll').onclick=async()=>{
 if(scanningAll){
@@ -550,6 +599,8 @@ $('scan').disabled=false;
 $('allScanStatus').textContent=
 'Scan ended. Markets checked: '+checked+'. Signals found: '+found+'. Errors: '+errors+'.';
 };
+
+setupAutoRefresh();
 </script>
 </body>
 </html>
