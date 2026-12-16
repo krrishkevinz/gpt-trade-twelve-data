@@ -48,7 +48,35 @@ function wilderRsi(values, period = 14) {
   return 100 - 100 / (1 + rs);
 }
 
-function analyse(candles) {
+function getRiskSettings(symbol, style) {
+  const isGold = symbol.toUpperCase().includes("XAU");
+  const isCrypto = symbol.toUpperCase().includes("BTC");
+
+  if (isGold) {
+    return {
+      riskMultiplier: style === "scalping" ? 2.0 : 2.8,
+      rewardRatio: 1.8,
+      rangeFilter: 0.30,
+      momentumFilter: 0.45
+    };
+  }
+  if (isCrypto) {
+    return {
+      riskMultiplier: style === "scalping" ? 1.8 : 2.5,
+      rewardRatio: 2.0,
+      rangeFilter: 0.30,
+      momentumFilter: 0.45
+    };
+  }
+  return {
+    riskMultiplier: style === "scalping" ? 1.2 : 1.8,
+    rewardRatio: 2.0,
+    rangeFilter: 0.25,
+    momentumFilter: 0.35
+  };
+}
+
+function analyse(candles, symbol = "EUR/USD") {
   const data = [...candles].reverse();
   const closes = data.map(c => Number(c.close));
   const highs = data.map(c => Number(c.high));
@@ -74,14 +102,10 @@ function analyse(candles) {
   }
   atr /= 14;
 
-  // --- FILTER 1: Range filter (EMA gap must be meaningful) ---
+  const settings = getRiskSettings(symbol, "swing");
   const emaGap = Math.abs(fast - slow);
-  const isRanging = emaGap < atr * 0.25;
-
-  // --- FILTER 2: Momentum must be meaningful ---
-  const strongMomentum = Math.abs(momentum) >= atr * 0.35;
-
-  // --- FILTER 3: No buying overbought / no selling oversold ---
+  const isRanging = emaGap < atr * settings.rangeFilter;
+  const strongMomentum = Math.abs(momentum) >= atr * settings.momentumFilter;
   const rsiBlocksBuy = rsi > 70;
   const rsiBlocksSell = rsi < 30;
 
@@ -164,7 +188,7 @@ app.post("/api/signal", async (req, res) => {
     const results = await Promise.all(
       TIMEFRAMES.map(async timeframe => {
         const candles = await getCandles(symbol, timeframe, apiKey);
-        return { timeframe, analysis: analyse(candles) };
+        return { timeframe, analysis: analyse(candles, symbol) };
       })
     );
 
@@ -175,7 +199,6 @@ app.post("/api/signal", async (req, res) => {
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
     const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
-    // Require at least 5 of 7 timeframes aligned (stricter)
     let signal = "NO SETUP";
     if (buys >= 5 && a.direction === "BUY") signal = "BUY";
     if (sells >= 5 && a.direction === "SELL") signal = "SELL";
@@ -192,9 +215,9 @@ app.post("/api/signal", async (req, res) => {
       Math.round(50 + alignedCount * 5 + Math.abs(a.score) * 3 - mixed * 2)
     );
 
-    const riskMultiplier = style === "scalping" ? 1.2 : 1.8;
-    const stopDistance = Math.max(a.atr * riskMultiplier, a.last * 0.0001);
-    const rewardDistance = stopDistance * 2;
+    const settings = getRiskSettings(symbol, style);
+    const stopDistance = Math.max(a.atr * settings.riskMultiplier, a.last * 0.0001);
+    const rewardDistance = stopDistance * settings.rewardRatio;
 
     const entry = a.last;
     const stopLoss = signal === "BUY" ? entry - stopDistance : entry + stopDistance;
@@ -248,7 +271,6 @@ app.post("/api/signal", async (req, res) => {
   }
 });
 
-// Backtest endpoint (works with POST from UI, or GET from browser URL)
 async function runBacktest(req, res) {
   try {
     const params = req.method === "GET" ? req.query : req.body;
@@ -279,8 +301,7 @@ async function runBacktest(req, res) {
     let trades = [];
     let wins = 0, losses = 0, timeouts = 0;
 
-    const riskMultiplier = style === "scalping" ? 1.2 : 1.8;
-    // Realistic max hold based on timeframe
+    const settings = getRiskSettings(symbol, style);
     const maxHoldCandles =
       interval === "1min" ? 30 :
       interval === "5min" ? 40 :
@@ -312,8 +333,8 @@ async function runBacktest(req, res) {
       atr /= 14;
 
       const emaGap = Math.abs(fast - slow);
-      const isRanging = emaGap < atr * 0.25;
-      const strongMomentum = Math.abs(momentum) >= atr * 0.35;
+      const isRanging = emaGap < atr * settings.rangeFilter;
+      const strongMomentum = Math.abs(momentum) >= atr * settings.momentumFilter;
       const rsiBlocksBuy = rsiVal > 70;
       const rsiBlocksSell = rsiVal < 30;
 
@@ -339,8 +360,8 @@ async function runBacktest(req, res) {
       if (direction === "MIXED") continue;
 
       const entry = last;
-      const stopDistance = Math.max(atr * riskMultiplier, entry * 0.0001);
-      const rewardDistance = stopDistance * 2;
+      const stopDistance = Math.max(atr * settings.riskMultiplier, entry * 0.0001);
+      const rewardDistance = stopDistance * settings.rewardRatio;
       const sl = direction === "BUY" ? entry - stopDistance : entry + stopDistance;
       const tp = direction === "BUY" ? entry + rewardDistance : entry - rewardDistance;
 
