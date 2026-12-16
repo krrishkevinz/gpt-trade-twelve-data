@@ -1,5 +1,12 @@
+
 {
-  "success": true,
-  "status": "online",
-  "provider": "Twelve Data"
+  "name": "gpt-trade-twelve-data",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
 }
