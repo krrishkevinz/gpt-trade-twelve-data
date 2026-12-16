@@ -1,0 +1,410 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GPT Trade Pro</title>
+<style>
+:root{--bg:#111722;--panel:#202b3b;--panel2:#273548;--line:#53657b;--cyan:#22e6d0;--green:#21e6ae;--gold:#d9a52b;--muted:#aebccc;--white:#f4f8ff;--red:#ff5d69}
+*{box-sizing:border-box}
+body{margin:0;color:var(--white);font:600 14px/1.35 system-ui,-apple-system,Arial;background:radial-gradient(ellipse at 50% 0%,#283447 0,#111722 52%,#090f19 100%);padding-bottom:94px}
+.app{max-width:520px;margin:auto;min-height:100vh;padding:10px 12px 22px;background:linear-gradient(90deg,rgba(54,90,138,.12),transparent 10%,transparent 90%,rgba(54,90,138,.12))}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:9px;font-size:19px;color:#a5ffe9;text-shadow:0 0 12px #1bbaaa;white-space:nowrap}
+.brandicon{width:34px;height:34px;border:2px solid #9caec6;border-radius:11px;display:grid;place-items:center;color:#eaf5ff;font-size:20px;box-shadow:inset 0 0 8px #71839a}
+.headbtn{border:1px solid #7b8da5;border-radius:24px;padding:8px 11px;background:linear-gradient(#354154,#1b2534);box-shadow:0 2px 0 #080d16;color:#fff;white-space:nowrap;font-size:12px}
+.banner{margin:13px 1px;border:2px solid #e7d28b;border-radius:25px;padding:12px 13px;background:linear-gradient(105deg,#69542a,#3a4a43 48%,#a9771e);box-shadow:inset 0 0 13px #f3d47b55,0 4px 10px #0008;display:flex;align-items:center;gap:12px}
+.orb{width:57px;height:57px;border-radius:50%;flex:0 0 auto;background:radial-gradient(circle at 35% 30%,#fff4a4,#eaa42c 35%,#8a481d 68%,#30222c);box-shadow:0 0 13px #ffd45b}
+.bannertext{flex:1;min-width:0}.bannertext b{font-size:16px}.bannertext small{display:block;color:#e5e9eb;font-size:11px;margin-top:2px}
+.upgrade{background:linear-gradient(#ffdf73,#c9870e);border:1px solid #ffe6a2;border-radius:20px;padding:10px 13px;color:#fff;font-weight:900}
+.tabs{display:flex;gap:7px;overflow:auto;padding:0 2px 8px;scrollbar-width:none}
+.pill{border:1px solid #8290a5;border-radius:24px;padding:9px 13px;background:linear-gradient(#3b4658,#202b3a);box-shadow:0 2px 0 #070c14;color:#fff;white-space:nowrap;font-weight:800}
+.pill.active{border-color:#5ff5df;background:linear-gradient(#1b655f,#174b4d);color:#a9fff1}
+.panel{background:linear-gradient(145deg,#263346,#1b2635);border:1px solid #718199;border-radius:18px;padding:12px;margin:8px 1px;box-shadow:inset 0 1px 4px #ffffff17,0 4px 10px #0006}
+.asset{display:flex;align-items:center;gap:10px;min-height:75px}
+.coins{width:58px;height:48px;position:relative;flex:0 0 58px}
+.coin{position:absolute;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:21px;font-weight:900;border:2px solid #91c7ff;box-shadow:0 0 12px #3e8fff}
+.coin.one{left:0;top:0;background:linear-gradient(140deg,#347cff,#10357e)}
+.coin.two{left:25px;top:9px;background:linear-gradient(140deg,#51f0c1,#08795e);border-color:#8fffe1}
+.assetname{font-size:18px;font-weight:900}.assetdesc{font-size:11px;color:#c4d0dd;margin-top:3px}
+.assetactions{margin-left:auto;display:flex;gap:7px;align-items:center}
+.square{width:43px;height:43px;border:1px solid #8a9ab1;border-radius:13px;background:linear-gradient(#39475c,#202b3b);font-size:20px;color:white}
+.label{color:#d5dfeb;font-size:12px;margin:8px 3px 6px}
+.expiry{display:flex;justify-content:space-between;gap:5px;padding:5px;border:1px solid #8290a5;border-radius:15px;background:#1b2635}
+.expiry button{flex:1;min-width:0;padding:10px 3px;border:0;border-radius:9px;background:transparent;color:#f2f6ff;font-weight:900}
+.expiry button.active{background:linear-gradient(#2df2dd,#09a99e);color:#052b31}
+.signalcard{position:relative;overflow:hidden;border:2px solid #6cebd4;background:linear-gradient(125deg,#0d504d,#0d292f 65%,#123b43);border-radius:21px;padding:18px 17px 13px;margin:11px 1px;box-shadow:0 0 16px #12d4b633}
+.signalrow{display:flex;align-items:center;gap:14px;position:relative;z-index:1}
+.signalicon{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#1df4d0,#087b7a 68%,#064b55);border:5px solid #0a9b94;font-size:34px}
+.signalword{font-size:42px;line-height:1;color:#32efb6}
+.signalword.sell{color:#ff7884}
+.signalhint{font-size:12px;margin-top:7px;color:#e1fff7}
+.strength{border-top:1px solid #9de9db30;margin-top:15px;padding-top:10px}
+.strengthtop{display:flex;justify-content:space-between;font-size:12px}
+.bars{display:flex;gap:6px;margin-top:8px}
+.bars i{height:8px;border-radius:8px;background:#34495a;flex:1}
+.bars i.on{background:linear-gradient(90deg,#c5ed52,#3fe7a4)}
+.instruction{text-align:center;font-size:13px;margin:12px 0;color:#eaf2fb}
+.instruction span{color:#39e9c3}
+.refresh{width:100%;padding:14px;border-radius:16px;border:1px solid #6ffff0;background:linear-gradient(#2ce6c9,#06a997);color:white;font-size:16px;font-weight:900;margin-bottom:5px}
+.refresh:disabled{opacity:.55}
+.readinghead{display:flex;justify-content:space-between;align-items:center;margin:15px 3px 8px;font-size:13px}
+.readinghead small{color:#c1ccda}
+.readings{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.reading{min-height:72px;border:1px solid #60748c;border-radius:14px;background:linear-gradient(140deg,#29384c,#1b2737);padding:10px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.ricon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#15545a;border:1px solid #5a9ca0;font-size:17px;flex:0 0 auto}
+.reading b{display:block;font-size:12px}
+.reading small{font-size:11px;color:#c5d2df;display:block}
+.bottomnav{position:fixed;bottom:0;left:0;right:0;padding:7px 12px calc(8px + env(safe-area-inset-bottom));background:#121c2bdf;backdrop-filter:blur(14px);border-top:1px solid #65758b;z-index:5}
+.bottominner{max-width:500px;margin:auto;border:1px solid #61728a;border-radius:23px;background:linear-gradient(#29384c,#1a2637);display:flex;justify-content:space-around;padding:5px}
+.bottominner button{flex:1;border:0;background:transparent;color:#d4dfeb;border-radius:17px;padding:7px 4px;font-size:11px;font-weight:800}
+.bottominner button.active{background:linear-gradient(#15505a,#123c4a);border:1px solid #4bdccf;color:#8ffff0}
+.bottominner span{display:block;font-size:20px;margin-bottom:2px}
+.settings input,.settings select{width:100%;padding:12px;border-radius:10px;background:#111d2c;color:#fff;border:1px solid #60748c;margin:6px 0 13px}
+.settings label{font-size:12px;color:#bdccda}
+.settings .panel h3{margin:3px 0 12px}
+.primary{width:100%;padding:13px;border:1px solid #6ffff0;border-radius:12px;background:linear-gradient(#2ce6c9,#06a997);color:white;font-weight:900}
+.note{font-size:11px;color:#aebdce;line-height:1.5}
+.status{font-size:11px;color:#b7c9d9;min-height:18px;margin:8px 3px}
+.hidden{display:none!important}
+@media(min-width:600px){.app{border-left:1px solid #263c59;border-right:1px solid #263c59}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<div class="brand"><span class="brandicon">⌁</span> GPT trading</div>
+<div style="display:flex;gap:7px"><button class="headbtn">◉ Help</button><button class="headbtn">🇬🇧 English⌄</button></div>
+</header>
+
+<div class="banner">
+<div class="orb"></div>
+<div class="bannertext"><b>Level "GPT-8 Astra"</b><small>8 checks · breakdown · market filter</small></div>
+<button class="upgrade">Upgrade</button>
+</div>
+
+<div class="tabs">
+<button class="pill active">★ EUR/USD</button>
+<button class="pill">★ CAD/CHF</button>
+<button class="pill active" id="currentTab">★ EUR/USD ...</button>
+</div>
+
+<section id="dashboard">
+<div class="panel asset">
+<div class="coins"><span class="coin one">€</span><span class="coin two">$</span></div>
+<div style="min-width:0"><div class="assetname" id="assetName">EUR/USD</div><div class="assetdesc">Choose currency pair</div></div>
+<div class="assetactions">
+<button class="square" aria-label="Favourite">★</button>
+<button class="square" aria-label="Selected">✓</button>
+<button class="square" id="pairToggle">⌄</button>
+</div>
+</div>
+
+<div class="label">Expiration time</div>
+<div class="expiry" id="expiry">
+<button>S3</button><button class="active">S5</button><button>S15</button><button>S30</button><button>H1</button><button>H5</button><button>H15</button>
+</div>
+
+<div class="signalcard">
+<div class="signalrow">
+<div class="signalicon">⌁</div>
+<div><div class="signalword" id="signal">—</div><div class="signalhint" id="signalHint">Signal will appear after scanning</div></div>
+</div>
+<div class="strength">
+<div class="strengthtop"><b>Signal strength</b><span id="strengthText">—</span></div>
+<div class="bars"><i id="bar1"></i><i id="bar2"></i><i id="bar3"></i></div>
+</div>
+</div>
+
+<div class="instruction" id="instruction">Scan the market to receive a signal</div>
+<button class="refresh" id="scan">Refresh signal</button>
+<button class="refresh" id="scanAll">Scan All Markets</button>
+<div class="status" id="status">Ready · real market data</div>
+
+<div class="panel">
+<b>All-market scan results</b>
+<div class="note" id="allScanStatus">Ready to scan all markets.</div>
+<div id="allResults"></div>
+</div>
+
+<div class="readinghead"><b>Readings · real quotes</b><small id="count">0 of 8</small></div>
+
+<div class="panel" id="forecastPanel">
+<b>Next two candle outlook</b>
+<div class="note" style="margin:5px 0 9px">Estimated direction for each timeframe · not guaranteed</div>
+<div class="readings" id="forecastReadings">
+<div class="reading"><div class="ricon">↗</div><div><b>1m</b><small>Awaiting scan</small></div></div>
+</div>
+</div>
+
+<div class="readings" id="readings">
+<div class="reading"><div class="ricon">⌁</div><div><b>Trend</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">⌁</div><div><b>EMA 50/200</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">ϟ</div><div><b>Momentum</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">◉</div><div><b>RSI</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">↕</div><div><b>Move in selected timeframe</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">／</div><div><b>Level above / below</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">◷</div><div><b>Session</b><small>Not supplied by feed</small></div></div>
+<div class="reading"><div class="ricon">✓</div><div><b>Summary</b><small>Awaiting data</small></div></div>
+</div>
+
+<p class="note" style="margin:12px 4px">Signals are estimates based on historical candles, not guarantees. The scanner will not invent a BUY or SELL when data is mixed or unavailable.</p>
+</section>
+
+<section id="settings" class="settings hidden">
+<div class="panel">
+<h3>Settings</h3>
+<label for="apiKey">Twelve Data API key</label>
+<input id="apiKey" type="password" placeholder="Paste your API key" autocomplete="off">
+<button id="saveKey" class="primary">Save API key</button>
+<p class="note">The API key is saved in this browser on this device. The Render backend can also use its TWELVE_DATA_API_KEY environment variable.</p>
+</div>
+
+<div class="panel">
+<h3>Signal options</h3>
+<label>Trading style</label>
+<select id="style"><option value="scalping">Scalping</option><option value="swing">Swing trading</option></select>
+<label>Analysis timeframe</label>
+<select id="tf">
+<option>1min</option><option>5min</option><option>15min</option><option>30min</option><option>1h</option><option selected>4h</option><option>1day</option>
+</select>
+<p class="note">The scanner checks 1m, 5m, 15m, 30m, 1h, 4h and 1D where supported by your data provider.</p>
+</div>
+
+<div class="panel">
+<h3>Automatic MT5 trading</h3>
+<label><input type="checkbox" id="autoTrade"> Enable auto trading (MT5 EA connection required)</label>
+<label>Risk per trade (%)</label>
+<input id="risk" type="number" value="0.5" min="0.1" max="1" step="0.1">
+<label>Maximum open trades</label>
+<input id="maxTrades" type="number" value="1" min="1" max="5">
+<p class="note">This setting does not execute trades. MT5 execution is not connected. Keep live trading disabled until a secured relay and demo-tested Expert Advisor are completed.</p>
+</div>
+</section>
+
+<section id="profile" class="hidden">
+<div class="panel"><h3>Profile</h3><p class="note">GPT trading · GPT Trade Pro</p><p class="note">Use a demo account first. Forex and CFD trading involve risk of loss.</p></div>
+</section>
+</div>
+
+<nav class="bottomnav">
+<div class="bottominner">
+<button data-page="profile"><span>▤</span>Today</button>
+<button class="active" data-page="dashboard"><span>▥</span>Signals</button>
+<button data-page="settings"><span>♙</span>Settings</button>
+</div>
+</nav>
+
+<script>
+let pair="EUR/USD";
+let scanningAll=false;
+const $=id=>document.getElementById(id);
+
+const choices=[
+'EUR/USD','GBP/USD','USD/JPY','USD/CHF','USD/CAD',
+'AUD/USD','NZD/USD','EUR/GBP','EUR/JPY','EUR/CHF',
+'EUR/CAD','EUR/AUD','EUR/NZD','GBP/JPY','GBP/CHF',
+'GBP/CAD','GBP/AUD','GBP/NZD','AUD/JPY','AUD/CHF',
+'AUD/CAD','AUD/NZD','CAD/JPY','CAD/CHF','NZD/JPY',
+'NZD/CHF','NZD/CAD','CHF/JPY','XAU/USD','BTC/USD'
+];
+
+const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({
+'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+}[c]));
+
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+document.querySelectorAll('[data-page]').forEach(b=>{
+b.onclick=()=>{
+document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));
+['dashboard','settings','profile'].forEach(p=>$(p).classList.toggle('hidden',p!==b.dataset.page));
+};
+});
+
+document.querySelectorAll('#expiry button').forEach(b=>{
+b.onclick=()=>{
+document.querySelectorAll('#expiry button').forEach(x=>x.classList.remove('active'));
+b.classList.add('active');
+};
+});
+
+$('pairToggle').onclick=()=>{
+let i=choices.indexOf(pair);
+pair=choices[(i+1)%choices.length];
+$('assetName').textContent=pair;
+$('currentTab').textContent='★ '+pair+' ...';
+};
+
+$('apiKey').value=localStorage.getItem('gptTradeApiKey')||'';
+
+$('saveKey').onclick=()=>{
+localStorage.setItem('gptTradeApiKey',$('apiKey').value.trim());
+$('status').textContent='API key saved on this device.';
+};
+
+$('autoTrade').checked=localStorage.getItem('gptAutoTrade')==='true';
+$('autoTrade').onchange=()=>{
+localStorage.setItem('gptAutoTrade',$('autoTrade').checked?'true':'false');
+};
+
+function getApiKey(){
+return $('apiKey').value.trim()||localStorage.getItem('gptTradeApiKey')||'';
+}
+
+async function requestSignal(symbol){
+const key=getApiKey();
+const response=await fetch('/api/signal',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({
+symbol:symbol,
+timeframe:$('tf').value,
+style:$('style').value,
+apiKey:key
+})
+});
+
+let data;
+try{data=await response.json();}
+catch{throw new Error('Backend returned an unreadable response.');}
+
+if(response.status===422){
+return {noSetup:true,message:data.error||'No qualifying setup'};
+}
+if(!response.ok){
+throw new Error(data.error||'Signal request failed: '+response.status);
+}
+return data;
+}
+
+function showSignal(data){
+$('signal').textContent=data.signal;
+$('signal').className='signalword '+(data.signal==='SELL'?'sell':'');
+$('signalHint').textContent='Signal based on market candle data';
+$('instruction').textContent='Signal: '+data.signal+' · Entry '+data.entry+' · SL '+data.stopLoss+' · TP '+data.takeProfit;
+$('strengthText').textContent=data.confidence+'%';
+
+['bar1','bar2','bar3'].forEach((id,i)=>{
+$(id).classList.toggle('on',data.confidence>=((i+1)*30));
+});
+
+const vals=data.readings||[];
+$('readings').innerHTML=vals.map((v,i)=>`
+<div class="reading"><div class="ricon">${['⌁','⌁','ϟ','◉','↕','／','◷','✓'][i]||'⌁'}</div>
+<div><b>${escapeHTML(v.name)}</b><small>${escapeHTML(v.value)}</small></div></div>
+`).join('');
+
+const forecasts=data.forecasts||[];
+$('forecastReadings').innerHTML=forecasts.map(f=>`
+<div class="reading"><div class="ricon">↗</div><div>
+<b>${escapeHTML(f.timeframe)}</b><small>${
+f.nextTwo
+?'Candle 1: '+escapeHTML(f.nextTwo[0].direction)+' ('+escapeHTML(f.nextTwo[0].confidence)+'%) · Candle 2: '+escapeHTML(f.nextTwo[1].direction)+' ('+escapeHTML(f.nextTwo[1].confidence)+'%)'
+:'Forecast unavailable'
+}</small></div></div>
+`).join('');
+
+$('count').textContent=vals.length+' of 8';
+$('status').textContent='Market data received · '+escapeHTML(data.symbol||pair)+' · '+new Date().toLocaleTimeString();
+}
+
+$('scan').onclick=async()=>{
+if(!getApiKey()){
+$('status').textContent='Open Settings and add your Twelve Data API key.';
+return;
+}
+$('scan').disabled=true;
+$('scan').textContent='Analysing market…';
+$('status').textContent='Fetching live candle data…';
+
+try{
+const data=await requestSignal(pair);
+if(data.noSetup){
+$('signal').textContent='—';
+$('signalHint').textContent='No qualifying BUY or SELL setup';
+$('instruction').textContent='No confirmed setup for '+pair+'.';
+$('status').textContent=data.message;
+return;
+}
+if(data.signal!=='BUY'&&data.signal!=='SELL')throw new Error('Backend did not return a valid BUY or SELL signal.');
+showSignal(data);
+}catch(error){
+$('signal').textContent='—';
+$('signalHint').textContent='Signal unavailable';
+$('instruction').textContent='No confirmed setup.';
+$('status').textContent=error.message;
+}finally{
+$('scan').disabled=false;
+$('scan').textContent='Refresh signal';
+}
+};
+
+$('scanAll').onclick=async()=>{
+if(scanningAll){
+scanningAll=false;
+$('scanAll').textContent='Stopping…';
+$('allScanStatus').textContent='Stopping after the current request.';
+return;
+}
+
+if(!getApiKey()){
+$('allScanStatus').textContent='Open Settings and add your Twelve Data API key.';
+return;
+}
+
+scanningAll=true;
+$('scanAll').textContent='Stop scan';
+$('scan').disabled=true;
+$('allResults').innerHTML='';
+$('allScanStatus').textContent='Starting scan…';
+
+let found=0;
+let checked=0;
+let errors=0;
+
+for(let i=0;i<choices.length;i++){
+if(!scanningAll)break;
+
+const symbol=choices[i];
+$('allScanStatus').textContent='Checking '+symbol+' · '+(i+1)+' of '+choices.length+' · Signals found: '+found;
+
+try{
+const data=await requestSignal(symbol);
+checked++;
+
+if(data.noSetup){
+$('allResults').insertAdjacentHTML('beforeend',`
+<div class="reading"><div class="ricon">—</div><div><b>${escapeHTML(symbol)}</b><small>No qualifying setup</small></div></div>`);
+}else if(data.signal==='BUY'||data.signal==='SELL'){
+found++;
+$('allResults').insertAdjacentHTML('beforeend',`
+<div class="reading"><div class="ricon">${data.signal==='BUY'?'↗':'↘'}</div><div>
+<b>${escapeHTML(symbol)} · ${escapeHTML(data.signal)}</b>
+<small>Confidence: ${escapeHTML(data.confidence)}%<br>
+Entry: ${escapeHTML(data.entry)}<br>
+SL: ${escapeHTML(data.stopLoss)} · TP: ${escapeHTML(data.takeProfit)}</small>
+</div></div>`);
+}else{
+errors++;
+}
+}catch(error){
+errors++;
+$('allResults').insertAdjacentHTML('beforeend',`
+<div class="reading"><div class="ricon">!</div><div><b>${escapeHTML(symbol)}</b><small>${escapeHTML(error.message)}</small></div></div>`);
+}
+
+if(scanningAll&&i<choices.length-1)await wait(60000);
+}
+
+scanningAll=false;
+$('scanAll').textContent='Scan All Markets';
+$('scan').disabled=false;
+$('allScanStatus').textContent=
+(scanningAll?'':'Scan ended. ')+
+'Markets checked: '+checked+'. Signals found: '+found+'. Errors: '+errors+'.';
+};
+</script>
+</body>
+</html>
