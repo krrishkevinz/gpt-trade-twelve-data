@@ -228,13 +228,14 @@ app.post("/api/signal", async (req, res) => {
   }
 });
 
-// Backtest endpoint
-app.post("/api/backtest", async (req, res) => {
+// Backtest endpoint (works with POST from UI, or GET from browser URL)
+async function runBacktest(req, res) {
   try {
-    const symbol = req.body.symbol || "EUR/USD";
-    const interval = req.body.timeframe || "15min";
-    const style = req.body.style || "swing";
-    const apiKey = req.body.apiKey || req.body.apikey || process.env.TWELVE_DATA_API_KEY;
+    const params = req.method === "GET" ? req.query : req.body;
+    const symbol = params.symbol || "EUR/USD";
+    const interval = params.timeframe || "15min";
+    const style = params.style || "swing";
+    const apiKey = params.apiKey || params.apikey || process.env.TWELVE_DATA_API_KEY;
 
     if (!apiKey) {
       return res.status(400).json({ error: "API key required" });
@@ -340,7 +341,10 @@ app.post("/api/backtest", async (req, res) => {
   } catch (error) {
     res.status(502).json({ error: error.message || "Backtest failed" });
   }
-});
+}
+
+app.post("/api/backtest", runBacktest);
+app.get("/api/backtest", runBacktest);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, "0.0.0.0", () => {
