@@ -1,9 +1,11 @@
+
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -11,150 +13,231 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const INTERVALS = {
-  "1m": "1min", "5m": "5min", "15m": "15min",
-  "1h": "1h", "4h": "4h", "1D": "1day"
+  "1m": "1min",
+  "5m": "5min",
+  "15m": "15min",
+  "1h": "1h",
+  "4h": "4h",
+  "1D": "1day"
 };
+
 const cache = new Map();
-const CACHE_MS = 55000;
 
 function ema(values, period) {
   if (values.length < period) return null;
-  const k = 2 / (period + 1);
-  let value = values.slice(0, period).reduce((a,b)=>a+b,0) / period;
-  for (let i=period; i<values.length; i++) value = values[i] * k + value * (1-k);
-  return value;
+  const multiplier = 2 / (period + 1);
+  let result = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < values.length; i++) {
+    result = (values[i] - result) * multiplier + result;
+  }
+  return result;
 }
 
-function rsi(values, period=14) {
+function rsi(values, period = 14) {
   if (values.length <= period) return null;
-  let gains=0, losses=0;
-  for (let i=1; i<=period; i++) {
-    const d=values[i]-values[i-1];
-    if (d>0) gains+=d; else losses-=d;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+    if (change > 0) gains += change;
+    else losses -= change;
   }
-  let avgGain=gains/period, avgLoss=losses/period;
-  for (let i=period+1; i<values.length; i++) {
-    const d=values[i]-values[i-1];
-    avgGain=(avgGain*(period-1)+Math.max(d,0))/period;
-    avgLoss=(avgLoss*(period-1)+Math.max(-d,0))/period;
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
+    avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
   }
-  if (avgLoss===0) return 100;
-  return 100 - 100/(1+avgGain/avgLoss);
+
+  if (avgLoss === 0) return 100;
+  return 100 - 100 / (1 + avgGain / avgLoss);
 }
 
-function analyzeCandles(values, timeframe) {
-  if (!values || values.length < 205) {
-    return { timeframe, valid:false, reason:"At least 205 candles are required for EMA 200" };
+async function getCandles(symbol, interval, apiKey) {
+  const cacheKey = `${symbol}_${interval}`;
+  const cached = cache.get(cacheKey);
+
+  if (cached && Date.now() - cached.time < 55000) {
+    return cached.data;
   }
-  const c=values.map(x=>({
-    open:+x.open, high:+x.high, low:+x.low, close:+x.close,
-    datetime:x.datetime
-  }));
-  const closes=c.map(x=>x.close);
-  const last=c.at(-1), e20=ema(closes,20), e50=ema(closes,50), e200=ema(closes,200);
-  const r=rsi(closes,14), momentum=closes.at(-1)-closes.at(-6);
-  const recent=c.slice(-30);
-  const resistance=Math.max(...recent.map(x=>x.high));
-  const support=Math.min(...recent.map(x=>x.low));
-  let score=0;
-  if (e20!==null && e50!==null) score += e20>e50?1:-1;
-  if (e50!==null && e200!==null) score += e50>e200?1:-1;
-  if (momentum>0) score++; else if (momentum<0) score--;
-  if (last.close>last.open) score++; else if (last.close<last.open) score--;
-  if (r>52 && r<72) score++;
-  if (r<48 && r>28) score--;
-  const direction=score>=2?"BUY":score<=-2?"SELL":"NEUTRAL";
+
+  const url = new URL("https://api.twelvedata.com/time_series");
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", interval);
+  url.searchParams.set("outputsize", "240");
+  url.searchParams.set("format", "JSON");
+
+  const response = await fetch(url, {
+    headers: { Authorization: `apikey ${apiKey}` }
+  });
+
+  if (!response.ok) {
+    throw new Error(`Twelve Data HTTP error: ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (data.status === "error" || !data.values) {
+    throw new Error(data.message || "No market data returned.");
+  }
+
+  const candles = data.values
+    .map(c => ({
+      time: c.datetime,
+      open: Number(c.open),
+      high: Number(c.high),
+      low: Number(c.low),
+      close: Number(c.close)
+    }))
+    .reverse();
+
+  cache.set(cacheKey, { time: Date.now(), data: candles });
+  return candles;
+}
+
+function analyseCandles(candles) {
+  const closes = candles.map(c => c.close);
+
+  if (closes.length < 205) {
+    return { valid: false, reason: "Not enough candles for EMA 200" };
+  }
+
+  const e20 = ema(closes, 20);
+  const e50 = ema(closes, 50);
+  const e200 = ema(closes, 200);
+  const currentRSI = rsi(closes);
+
+  const last = candles[candles.length - 1];
+  const previous = candles[candles.length - 2];
+
+  const bullish = e20 > e50 && e50 > e200;
+  const bearish = e20 < e50 && e50 < e200;
+
+  const momentum = last.close - previous.close;
+  const direction = bullish && momentum > 0
+    ? "BUY"
+    : bearish && momentum < 0
+      ? "SELL"
+      : "NEUTRAL";
+
+  const recent = candles.slice(-30);
+  const support = Math.min(...recent.map(c => c.low));
+  const resistance = Math.max(...recent.map(c => c.high));
+
   return {
-    timeframe, valid:true, direction, score, rsi:+r.toFixed(1),
-    ema20:e20, ema50:e50, ema200:e200,
-    momentum:momentum>0?"Bullish":momentum<0?"Bearish":"Flat",
-    price:last.close,
-    candle:last.close>last.open?"Bullish":last.close<last.open?"Bearish":"Doji",
-    support, resistance, candleTime:last.datetime
+    valid: true,
+    direction,
+    price: last.close,
+    ema20: e20,
+    ema50: e50,
+    ema200: e200,
+    rsi: currentRSI,
+    momentum,
+    candle: last.close > last.open ? "BULLISH" :
+      last.close < last.open ? "BEARISH" : "DOJI",
+    support,
+    resistance,
+    time: last.time
   };
 }
 
-async function getTimeSeries(symbol, interval, apiKey) {
-  const cacheKey=`${symbol}|${interval}|${apiKey.slice(-5)}`;
-  const cached=cache.get(cacheKey);
-  if (cached && Date.now()-cached.at<CACHE_MS) return cached.values;
+app.get("/api/health", (req, res) => {
+  res.json({ success: true, status: "online", provider: "Twelve Data" });
+});
 
-  const url=new URL("https://api.twelvedata.com/time_series");
-  url.searchParams.set("symbol",symbol);
-  url.searchParams.set("interval",interval);
-  url.searchParams.set("outputsize","240");
-  url.searchParams.set("order","ASC");
-  url.searchParams.set("timezone","UTC");
-
-  const response=await fetch(url, {
-    headers:{ "Authorization":`apikey ${apiKey}`, "Accept":"application/json" },
-    signal:AbortSignal.timeout(15000)
-  });
-  const data=await response.json();
-  if (!response.ok || data.status==="error" || data.code) {
-    const msg=data.message || `Twelve Data returned HTTP ${response.status}`;
-    const err=new Error(msg);
-    err.status=response.status || 502;
-    throw err;
-  }
-  if (!Array.isArray(data.values)) throw new Error("Twelve Data returned no candle values for this symbol and interval.");
-  const values=data.values.slice().reverse();
-  cache.set(cacheKey,{at:Date.now(),values});
-  return values;
-}
-
-app.get("/api/health", (_req,res)=>res.json({
-  ok:true,service:"GPT Trade Twelve Data Signal Bot",mode:"signals-only",
-  provider:"Twelve Data",intervals:Object.keys(INTERVALS)
-}));
-
-app.post("/api/analyze", async (req,res)=>{
-  const symbol=String(req.body?.symbol||"").trim();
-  const selected=String(req.body?.timeframe||"5m");
-  const apiKey=String(req.body?.apiKey||"").trim();
-
-  if (!apiKey || apiKey.length<8) return res.status(400).json({ok:false,error:"Add your Twelve Data API key in Settings first."});
-  if (!/^[A-Za-z0-9._/-]{2,40}$/.test(symbol)) return res.status(400).json({ok:false,error:"Choose a valid Twelve Data symbol."});
-  if (!INTERVALS[selected]) return res.status(400).json({ok:false,error:"Unsupported timeframe."});
-
+app.post("/api/analyze", async (req, res) => {
   try {
-    const pairs=Object.entries(INTERVALS);
-    const settled=await Promise.allSettled(pairs.map(([tf,interval])=>getTimeSeries(symbol,interval,apiKey)));
-    const analyses={};
-    settled.forEach((result,i)=>{
-      const tf=pairs[i][0];
-      analyses[tf]=result.status==="fulfilled"
-        ? analyzeCandles(result.value,tf)
-        : {timeframe:tf,valid:false,reason:result.reason?.message||"Data unavailable"};
+    const { apiKey, symbols, timeframes } = req.body;
+
+    if (!apiKey || typeof apiKey !== "string") {
+      return res.status(400).json({
+        success: false,
+        error: "Enter your Twelve Data API key."
+      });
+    }
+
+    const selectedSymbols = Array.isArray(symbols) && symbols.length
+      ? symbols
+      : ["EUR/USD", "GBP/USD", "BTC/USD"];
+
+    const selectedTimeframes = Array.isArray(timeframes) && timeframes.length
+      ? timeframes
+      : Object.keys(INTERVALS);
+
+    const results = [];
+
+    for (const symbol of selectedSymbols) {
+      const analyses = [];
+
+      for (const timeframe of selectedTimeframes) {
+        const interval = INTERVALS[timeframe];
+
+        if (!interval) continue;
+
+        try {
+          const candles = await getCandles(symbol, interval, apiKey);
+          const analysis = analyseCandles(candles);
+
+          analyses.push({
+            timeframe,
+            ...analysis
+          });
+        } catch (error) {
+          analyses.push({
+            timeframe,
+            valid: false,
+            reason: error.message
+          });
+        }
+      }
+
+      const valid = analyses.filter(a => a.valid);
+      const buys = valid.filter(a => a.direction === "BUY").length;
+      const sells = valid.filter(a => a.direction === "SELL").length;
+
+      let signal = "ANALYZING";
+
+      if (valid.length >= 4 && buys >= 4 && buys > sells) {
+        signal = "BUY";
+      } else if (valid.length >= 4 && sells >= 4 && sells > buys) {
+        signal = "SELL";
+      }
+
+      results.push({
+        symbol,
+        signal,
+        price: valid.length ? valid[valid.length - 1].price : null,
+        buyTimeframes: buys,
+        sellTimeframes: sells,
+        validTimeframes: valid.length,
+        timeframes: analyses
+      });
+    }
+
+    res.json({
+      success: true,
+      provider: "Twelve Data",
+      timestamp: new Date().toISOString(),
+      results
     });
 
-    const valid=Object.values(analyses).filter(x=>x.valid);
-    const chosen=analyses[selected];
-    const buys=valid.filter(x=>x.direction==="BUY").length;
-    const sells=valid.filter(x=>x.direction==="SELL").length;
-    const higher=["1h","4h","1D"].map(x=>analyses[x]).filter(x=>x?.valid);
-    const higherBuy=higher.filter(x=>x.direction==="BUY").length;
-    const higherSell=higher.filter(x=>x.direction==="SELL").length;
-    let signal="ANALYZING", confidence=0;
-    if (chosen?.valid) {
-      if (chosen.direction==="BUY" && higherBuy>=2 && buys>=4) signal="BUY";
-      else if (chosen.direction==="SELL" && higherSell>=2 && sells>=4) signal="SELL";
-      confidence=Math.round(Math.max(buys,sells)/Math.max(valid.length,1)*100);
-    }
-    res.json({
-      ok:true,provider:"Twelve Data",symbol,timeframe:selected,signal,confidence,
-      summary:{buyTimeframes:buys,sellTimeframes:sells,validTimeframes:valid.length,totalTimeframes:6},
-      price:chosen?.price??null,analysis:analyses,
-      support:chosen?.support??null,resistance:chosen?.resistance??null,
-      updatedAt:new Date().toISOString(),
-      note:signal==="ANALYZING"
-        ?"Timeframes do not agree strongly enough. Wait for a confirmed setup."
-        :"Technical signal only. It is not a guarantee or a trade instruction."
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
     });
-  } catch(e) {
-    const status=e.status===401||e.status===403||e.status===429?e.status:502;
-    res.status(status).json({ok:false,error:e.message});
   }
 });
 
-app.listen(PORT,()=>console.log(`GPT Trade Twelve Data Signal Bot listening on ${PORT}`));
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`GPT Trade server running on port ${PORT}`);
+});
