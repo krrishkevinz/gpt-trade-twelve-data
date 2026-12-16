@@ -70,6 +70,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 .note{font-size:11px;color:#aebdce;line-height:1.5}
 .status{font-size:11px;color:#b7c9d9;min-height:18px;margin:8px 3px}
 .hidden{display:none!important}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-120%);z-index:99;background:linear-gradient(#113f45,#0a252c);border:1px solid #4bdccf;color:#b9fff3;padding:11px 16px;border-radius:14px;font-size:13px;font-weight:800;box-shadow:0 8px 24px #000a;transition:transform .28s ease;max-width:90vw;text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0)}
 @media(min-width:600px){.app{border-left:1px solid #263c59;border-right:1px solid #263c59}}
 </style>
 </head>
@@ -207,6 +209,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 </section>
 </div>
 
+<div class="toast" id="toast"></div>
+
 <nav class="bottomnav">
 <div class="bottominner">
 <button data-page="profile"><span>▤</span>Today</button>
@@ -223,6 +227,7 @@ let selectedExpirySeconds=300;
 
 let expiryEndsAt=0;
 let expiryInterval=null;
+let toastTimer=null;
 
 const $=id=>document.getElementById(id);
 
@@ -240,6 +245,44 @@ const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({
 }[c]));
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+function toast(message){
+const t=$('toast');
+t.textContent=message;
+t.classList.add('show');
+if(toastTimer)clearTimeout(toastTimer);
+toastTimer=setTimeout(()=>t.classList.remove('show'),4200);
+}
+
+let audioCtx=null;
+function beep(freq=880,duration=0.18,when=0){
+try{
+if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+const osc=audioCtx.createOscillator();
+const gain=audioCtx.createGain();
+osc.type='sine';
+osc.frequency.value=freq;
+gain.gain.setValueAtTime(0.001,audioCtx.currentTime+when);
+gain.gain.exponentialRampToValueAtTime(0.18,audioCtx.currentTime+when+0.02);
+gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+when+duration);
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start(audioCtx.currentTime+when);
+osc.stop(audioCtx.currentTime+when+duration+0.02);
+}catch(e){}
+}
+
+function signalAlert(){
+beep(880,0.18,0);
+beep(1180,0.22,0.2);
+if(navigator.vibrate)navigator.vibrate([120,60,120]);
+}
+
+function expiryAlert(){
+beep(520,0.2,0);
+beep(390,0.3,0.22);
+if(navigator.vibrate)navigator.vibrate([250,80,250]);
+}
 
 document.querySelectorAll('[data-page]').forEach(b=>{
 b.onclick=()=>{
@@ -275,6 +318,8 @@ stopExpiryTimer();
 bar.classList.add('expired');
 text.textContent='EXPIRED — refresh for new signal';
 resetSignalUI('Signal expired');
+expiryAlert();
+toast('Expiry reached — refresh for a new signal');
 return;
 }
 
@@ -320,6 +365,7 @@ $('apiKey').value=localStorage.getItem('gptTradeApiKey')||'';
 $('saveKey').onclick=()=>{
 localStorage.setItem('gptTradeApiKey',$('apiKey').value.trim());
 $('status').textContent='API key saved on this device.';
+toast('API key saved');
 };
 
 $('autoTrade').checked=localStorage.getItem('gptAutoTrade')==='true';
@@ -430,6 +476,8 @@ return;
 if(data.signal!=='BUY'&&data.signal!=='SELL')throw new Error('Backend did not return a valid BUY or SELL signal.');
 showSignal(data);
 startExpiryTimer();
+signalAlert();
+toast(data.signal+' '+data.symbol+' · '+data.confidence+'% strength');
 }catch(error){
 resetSignalUI('Signal unavailable');
 $('status').textContent=error.message;
