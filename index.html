@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -103,7 +102,13 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 
 <div class="label">Expiration time</div>
 <div class="expiry" id="expiry">
-<button>S3</button><button class="active">S5</button><button>S15</button><button>S30</button><button>H1</button><button>H5</button><button>H15</button>
+<button data-tf="1min">S3</button>
+<button data-tf="5min" class="active">S5</button>
+<button data-tf="15min">S15</button>
+<button data-tf="30min">S30</button>
+<button data-tf="1h">H1</button>
+<button data-tf="4h">H5</button>
+<button data-tf="1day">H15</button>
 </div>
 
 <div class="signalcard">
@@ -134,13 +139,13 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <b>Next two candle outlook</b>
 <div class="note" style="margin:5px 0 9px">Estimated direction for each timeframe · not guaranteed</div>
 <div class="readings" id="forecastReadings">
-<div class="reading"><div class="ricon">↗</div><div><b>1m</b><small>Awaiting scan</small></div></div>
+<div class="reading"><div class="ricon">—</div><div><b>1m</b><small>Awaiting scan</small></div></div>
 </div>
 </div>
 
 <div class="readings" id="readings">
 <div class="reading"><div class="ricon">⌁</div><div><b>Trend</b><small>Awaiting data</small></div></div>
-<div class="reading"><div class="ricon">⌁</div><div><b>EMA 50/200</b><small>Awaiting data</small></div></div>
+<div class="reading"><div class="ricon">⌁</div><div><b>EMA 20/50</b><small>Awaiting data</small></div></div>
 <div class="reading"><div class="ricon">ϟ</div><div><b>Momentum</b><small>Awaiting data</small></div></div>
 <div class="reading"><div class="ricon">◉</div><div><b>RSI</b><small>Awaiting data</small></div></div>
 <div class="reading"><div class="ricon">↕</div><div><b>Move in selected timeframe</b><small>Awaiting data</small></div></div>
@@ -167,7 +172,13 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <select id="style"><option value="scalping">Scalping</option><option value="swing">Swing trading</option></select>
 <label>Analysis timeframe</label>
 <select id="tf">
-<option>1min</option><option>5min</option><option>15min</option><option>30min</option><option>1h</option><option selected>4h</option><option>1day</option>
+<option value="1min">1min</option>
+<option value="5min">5min</option>
+<option value="15min">15min</option>
+<option value="30min">30min</option>
+<option value="1h">1h</option>
+<option value="4h" selected>4h</option>
+<option value="1day">1day</option>
 </select>
 <p class="note">The scanner checks 1m, 5m, 15m, 30m, 1h, 4h and 1D where supported by your data provider.</p>
 </div>
@@ -199,6 +210,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <script>
 let pair="EUR/USD";
 let scanningAll=false;
+let selectedTimeframe="5min";
+
 const $=id=>document.getElementById(id);
 
 const choices=[
@@ -223,10 +236,13 @@ document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',
 };
 });
 
+// Expiration timeframe buttons
 document.querySelectorAll('#expiry button').forEach(b=>{
 b.onclick=()=>{
 document.querySelectorAll('#expiry button').forEach(x=>x.classList.remove('active'));
 b.classList.add('active');
+selectedTimeframe=b.dataset.tf;
+$('tf').value=selectedTimeframe;
 };
 });
 
@@ -260,7 +276,7 @@ method:'POST',
 headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
 symbol:symbol,
-timeframe:$('tf').value,
+timeframe:selectedTimeframe,
 style:$('style').value,
 apiKey:key
 })
@@ -277,6 +293,14 @@ if(!response.ok){
 throw new Error(data.error||'Signal request failed: '+response.status);
 }
 return data;
+}
+
+function getForecastIcon(nextTwo){
+if(!nextTwo||!nextTwo.length)return '—';
+const dir=nextTwo[0].direction;
+if(dir==='UP')return '↗';
+if(dir==='DOWN')return '↘';
+return '—';
 }
 
 function showSignal(data){
@@ -297,17 +321,28 @@ $('readings').innerHTML=vals.map((v,i)=>`
 `).join('');
 
 const forecasts=data.forecasts||[];
-$('forecastReadings').innerHTML=forecasts.map(f=>`
-<div class="reading"><div class="ricon">↗</div><div>
+$('forecastReadings').innerHTML=forecasts.map(f=>{
+const icon=getForecastIcon(f.nextTwo);
+return `
+<div class="reading"><div class="ricon">${icon}</div><div>
 <b>${escapeHTML(f.timeframe)}</b><small>${
 f.nextTwo
 ?'Candle 1: '+escapeHTML(f.nextTwo[0].direction)+' ('+escapeHTML(f.nextTwo[0].confidence)+'%) · Candle 2: '+escapeHTML(f.nextTwo[1].direction)+' ('+escapeHTML(f.nextTwo[1].confidence)+'%)'
 :'Forecast unavailable'
-}</small></div></div>
-`).join('');
+}</small></div></div>`;
+}).join('');
 
 $('count').textContent=vals.length+' of 8';
 $('status').textContent='Market data received · '+escapeHTML(data.symbol||pair)+' · '+new Date().toLocaleTimeString();
+}
+
+function resetSignalUI(message){
+$('signal').textContent='—';
+$('signal').className='signalword';
+$('signalHint').textContent=message||'No qualifying BUY or SELL setup';
+$('instruction').textContent='No confirmed setup for '+pair+'.';
+$('strengthText').textContent='—';
+['bar1','bar2','bar3'].forEach(id=>$(id).classList.remove('on'));
 }
 
 $('scan').onclick=async()=>{
@@ -322,18 +357,14 @@ $('status').textContent='Fetching live candle data…';
 try{
 const data=await requestSignal(pair);
 if(data.noSetup){
-$('signal').textContent='—';
-$('signalHint').textContent='No qualifying BUY or SELL setup';
-$('instruction').textContent='No confirmed setup for '+pair+'.';
+resetSignalUI();
 $('status').textContent=data.message;
 return;
 }
 if(data.signal!=='BUY'&&data.signal!=='SELL')throw new Error('Backend did not return a valid BUY or SELL signal.');
 showSignal(data);
 }catch(error){
-$('signal').textContent='—';
-$('signalHint').textContent='Signal unavailable';
-$('instruction').textContent='No confirmed setup.';
+resetSignalUI('Signal unavailable');
 $('status').textContent=error.message;
 }finally{
 $('scan').disabled=false;
@@ -402,8 +433,7 @@ scanningAll=false;
 $('scanAll').textContent='Scan All Markets';
 $('scan').disabled=false;
 $('allScanStatus').textContent=
-(scanningAll?'':'Scan ended. ')+
-'Markets checked: '+checked+'. Signals found: '+found+'. Errors: '+errors+'.';
+'Scan ended. Markets checked: '+checked+'. Signals found: '+found+'. Errors: '+errors+'.';
 };
 </script>
 </body>
