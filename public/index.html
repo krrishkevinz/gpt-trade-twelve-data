@@ -1,0 +1,216 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT Trade Pro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08111f;color:#eaf2ff;font-family:Arial,sans-serif}
+header{padding:20px;background:#101d30;border-bottom:1px solid #263b55}
+h1{margin:0;color:#39d8cf;font-size:24px}
+header p{color:#9aabc1;font-size:12px}
+main{max-width:900px;margin:auto;padding:15px}
+.card{background:#122139;border:1px solid #263e5b;border-radius:13px;padding:16px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 14px;color:#46d9d0}
+label{display:block;font-size:12px;color:#aabbd0;margin-bottom:7px}
+input,select{width:100%;padding:13px;background:#091629;border:1px solid #314a68;border-radius:8px;color:white;margin-bottom:12px}
+button{border:0;border-radius:8px;padding:13px;background:#16b9ac;color:#06151c;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.scan{width:100%;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#0a1729;border-radius:9px;padding:12px}
+.stat small{color:#91a7c1}
+.stat strong{display:block;margin-top:7px;font-size:19px}
+.green{color:#32df9b}.red{color:#ff687b}.yellow{color:#f7c85c}
+.pair{border:1px solid #2b4565;background:#0b192d;padding:13px;border-radius:10px;margin-bottom:10px}
+.pairtop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.signal{font-weight:bold;font-size:18px}
+.details{font-size:12px;color:#a9bad0;line-height:1.8;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{text-align:left;padding:9px 5px;border-bottom:1px solid #293d58}
+.muted{color:#91a4bd;font-size:12px}
+#message{font-size:13px;margin-top:12px;color:#f5c95c}
+footer{text-align:center;color:#778da8;font-size:11px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+<h1>GPT TRADE PRO</h1>
+<p>LEVEL GPT-8 ASTRA • TWELVE DATA MARKET SCANNER</p>
+</header>
+
+<main>
+<div class="card">
+<h2>Market Settings</h2>
+<label>Twelve Data API Key</label>
+<input id="apiKey" type="password" placeholder="Enter your Twelve Data API key">
+<label>Market</label>
+<select id="symbol">
+<option value="EUR/USD">EUR/USD</option>
+<option value="GBP/USD">GBP/USD</option>
+<option value="USD/JPY">USD/JPY</option>
+<option value="USD/CHF">USD/CHF</option>
+<option value="AUD/USD">AUD/USD</option>
+<option value="USD/CAD">USD/CAD</option>
+<option value="NZD/USD">NZD/USD</option>
+<option value="EUR/GBP">EUR/GBP</option>
+<option value="EUR/JPY">EUR/JPY</option>
+<option value="GBP/JPY">GBP/JPY</option>
+<option value="AUD/CAD">AUD/CAD</option>
+<option value="BTC/USD">BTC/USD</option>
+<option value="ETH/USD">ETH/USD</option>
+</select>
+<label>Timeframe</label>
+<select id="timeframe">
+<option value="1m">1 Minute</option>
+<option value="5m">5 Minutes</option>
+<option value="15m">15 Minutes</option>
+<option value="1h">1 Hour</option>
+<option value="4h">4 Hours</option>
+<option value="1D">1 Day</option>
+</select>
+<button class="scan" id="scanBtn" onclick="scanMarket()">SCAN MARKET</button>
+<div id="message">Ready to scan. Signals only — no automatic trading.</div>
+</div>
+
+<div class="card">
+<h2>Live Signal</h2>
+<div class="grid">
+<div class="stat"><small>Market</small><strong id="market">—</strong></div>
+<div class="stat"><small>Signal</small><strong id="signal">WAIT</strong></div>
+<div class="stat"><small>Latest Price</small><strong id="price">—</strong></div>
+<div class="stat"><small>RSI 14</small><strong id="rsi">—</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Technical Analysis</h2>
+<div class="grid">
+<div class="stat"><small>EMA 20</small><strong id="ema20">—</strong></div>
+<div class="stat"><small>EMA 50</small><strong id="ema50">—</strong></div>
+<div class="stat"><small>EMA 200</small><strong id="ema200">—</strong></div>
+<div class="stat"><small>Momentum</small><strong id="momentum">—</strong></div>
+<div class="stat"><small>Support</small><strong id="support">—</strong></div>
+<div class="stat"><small>Resistance</small><strong id="resistance">—</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Multi-Timeframe Confirmation</h2>
+<div id="timeframeResults" class="muted">Run a scan to see timeframe analysis.</div>
+</div>
+
+<div class="card">
+<h2>Signal Scanner</h2>
+<div id="scannerResults" class="muted">No scan results yet.</div>
+</div>
+
+<footer>GPT Trade Pro • Market analysis only • Trading involves risk</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const timeframes = ["1m","5m","15m","1h","4h","1D"];
+
+function format(value){
+ if(value===null||value===undefined||!Number.isFinite(Number(value)))return "—";
+ return Number(value).toFixed(5);
+}
+
+function showMessage(message,color){
+ $("message").textContent=message;
+ $("message").style.color=color||"#f5c95c";
+}
+
+async function scanMarket(){
+ const apiKey=$("apiKey").value.trim();
+ if(!apiKey){
+  showMessage("Enter your Twelve Data API key first.","#ff687b");
+  return;
+ }
+
+ const symbol=$("symbol").value;
+ const selectedTimeframe=$("timeframe").value;
+ const btn=$("scanBtn");
+
+ btn.disabled=true;
+ btn.textContent="SCANNING...";
+ showMessage("Requesting real market data from Twelve Data...");
+
+ try{
+  const response=await fetch("/api/analyze",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    apiKey,
+    symbols:[symbol],
+    timeframes:timeframes
+   })
+  });
+
+  const data=await response.json();
+
+  if(!response.ok||!data.success){
+   throw new Error(data.error||"Market data request failed.");
+  }
+
+  const result=data.results?.[0];
+  if(!result)throw new Error("No analysis returned.");
+
+  const selected=result.timeframes.find(t=>t.timeframe===selectedTimeframe);
+  $("market").textContent=symbol;
+  $("price").textContent=format(result.price);
+
+  const signal=result.signal||"ANALYZING";
+  $("signal").textContent=signal;
+  $("signal").className=signal==="BUY"?"green":signal==="SELL"?"red":"yellow";
+
+  if(selected&&selected.valid){
+   $("rsi").textContent=format(selected.rsi);
+   $("ema20").textContent=format(selected.ema20);
+   $("ema50").textContent=format(selected.ema50);
+   $("ema200").textContent=format(selected.ema200);
+   $("momentum").textContent=format(selected.momentum);
+   $("support").textContent=format(selected.support);
+   $("resistance").textContent=format(selected.resistance);
+  }else{
+   ["rsi","ema20","ema50","ema200","momentum","support","resistance"].forEach(id=>$(id).textContent="—");
+  }
+
+  $("timeframeResults").innerHTML="<table><tr><th>Timeframe</th><th>Direction</th><th>RSI</th><th>Status</th></tr>"+
+   result.timeframes.map(t=>`<tr>
+    <td>${t.timeframe}</td>
+    <td class="${t.direction==="BUY"?"green":t.direction==="SELL"?"red":"yellow"}">${t.direction||"—"}</td>
+    <td>${t.valid?format(t.rsi):"—"}</td>
+    <td>${t.valid?"Valid":(t.reason||"Unavailable")}</td>
+   </tr>`).join("")+"</table>";
+
+  $("scannerResults").innerHTML=`
+   <div class="pair">
+    <div class="pairtop">
+     <strong>${symbol}</strong>
+     <span class="signal ${signal==="BUY"?"green":signal==="SELL"?"red":"yellow"}">${signal}</span>
+    </div>
+    <div class="details">
+     Price: ${format(result.price)}<br>
+     BUY confirmations: ${result.buyTimeframes}<br>
+     SELL confirmations: ${result.sellTimeframes}<br>
+     Valid timeframes: ${result.validTimeframes}<br>
+     Updated: ${new Date(data.timestamp).toLocaleString()}
+    </div>
+   </div>`;
+
+  showMessage("Scan completed. Only confirmed signals are displayed.","#32df9b");
+
+ }catch(error){
+  showMessage(error.message,"#ff687b");
+ }finally{
+  btn.disabled=false;
+  btn.textContent="SCAN MARKET";
+ }
+}
+</script>
+</body>
+</html>
