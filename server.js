@@ -199,13 +199,14 @@ app.post("/api/signal", async (req, res) => {
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
     const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
+    // Changed from 5 to 4 for better signal frequency while keeping strict filters
     let signal = "NO SETUP";
-    if (buys >= 5 && a.direction === "BUY") signal = "BUY";
-    if (sells >= 5 && a.direction === "SELL") signal = "SELL";
+    if (buys >= 4 && a.direction === "BUY") signal = "BUY";
+    if (sells >= 4 && a.direction === "SELL") signal = "SELL";
 
     if (signal === "NO SETUP") {
       return res.status(422).json({
-        error: "No confirmed setup. Need at least 5 aligned timeframes."
+        error: "No confirmed setup. Need at least 4 aligned timeframes."
       });
     }
 
