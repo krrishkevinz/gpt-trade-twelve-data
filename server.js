@@ -1,5 +1,4 @@
-
-import express from "express";
+import express from "cors";
 import cors from "cors";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,15 +9,12 @@ const __dirname = path.dirname(__filename);
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
-
-// Serve the dashboard from the same Render service.
 app.use(express.static(__dirname));
 
-const TIMEFRAMES = [
-  "1min", "5min", "15min", "30min", "1h", "4h", "1day"
-];
+const TIMEFRAMES = ["1min", "5min", "15min", "30min", "1h", "4h", "1day"];
 
 function ema(values, period) {
+  if (!values.length) return 0;
   const k = 2 / (period + 1);
   let result = values[0];
   for (let i = 1; i < values.length; i++) {
@@ -27,18 +23,28 @@ function ema(values, period) {
   return result;
 }
 
-function rsi(values, period = 14) {
+function wilderRsi(values, period = 14) {
+  if (values.length <= period) return 50;
   let gains = 0;
   let losses = 0;
-
-  for (let i = values.length - period; i < values.length; i++) {
+  for (let i = 1; i <= period; i++) {
     const change = values[i] - values[i - 1];
     if (change > 0) gains += change;
     else losses -= change;
   }
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
 
-  if (losses === 0) return 100;
-  const rs = (gains / period) / (losses / period);
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    const gain = change > 0 ? change : 0;
+    const loss = change < 0 ? -change : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+  }
+
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
   return 100 - 100 / (1 + rs);
 }
 
@@ -55,7 +61,7 @@ function analyse(candles) {
   const fast = ema(closes, 20);
   const slow = ema(closes, 50);
   const momentum = closes.at(-1) - closes.at(-6);
-  const strength = rsi(closes);
+  const rsi = wilderRsi(closes, 14);
   const last = closes.at(-1);
 
   let atr = 0;
@@ -75,18 +81,17 @@ function analyse(candles) {
   if (last < fast) score--;
   if (momentum > 0) score++;
   if (momentum < 0) score--;
-  if (strength > 52 && strength < 70) score++;
-  if (strength < 48 && strength > 30) score--;
+  if (rsi > 52 && rsi < 70) score++;
+  if (rsi < 48 && rsi > 30) score--;
 
-  const direction = score >= 2 ? "BUY" :
-                    score <= -2 ? "SELL" : "MIXED";
+  const direction = score >= 2 ? "BUY" : score <= -2 ? "SELL" : "MIXED";
 
   const recentHigh = Math.max(...highs.slice(-20));
   const recentLow = Math.min(...lows.slice(-20));
 
   return {
     direction, score, last, fast, slow,
-    momentum, rsi: strength, atr,
+    momentum, rsi, atr,
     recentHigh, recentLow
   };
 }
@@ -98,27 +103,30 @@ async function getCandles(symbol, interval, apiKey) {
   url.searchParams.set("outputsize", "100");
   url.searchParams.set("apikey", apiKey);
 
-  const response = await fetch(url);
-  const data = await response.json();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
 
-  if (!response.ok || data.status === "error" || !data.values) {
-    throw new Error(data.message || `Data unavailable for ${interval}`);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    const data = await response.json();
+
+    if (!response.ok || data.status === "error" || !data.values) {
+      throw new Error(data.message || `Data unavailable for ${interval}`);
+    }
+    return data.values;
+  } finally {
+    clearTimeout(timeout);
   }
-
-  return data.values;
 }
 
-// Dashboard
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Health check
 app.get("/api/health", (req, res) => {
   res.json({ status: "online" });
 });
 
-// Signal engine
 app.post("/api/signal", async (req, res) => {
   try {
     const symbol = req.body.symbol;
@@ -128,15 +136,10 @@ app.post("/api/signal", async (req, res) => {
                    process.env.TWELVE_DATA_API_KEY;
 
     if (!symbol || !apiKey) {
-      return res.status(400).json({
-        error: "Symbol and Twelve Data API key are required"
-      });
+      return res.status(400).json({ error: "Symbol and Twelve Data API key are required" });
     }
-
     if (!TIMEFRAMES.includes(selected)) {
-      return res.status(400).json({
-        error: "Unsupported timeframe"
-      });
+      return res.status(400).json({ error: "Unsupported timeframe" });
     }
 
     const results = await Promise.all(
@@ -151,6 +154,7 @@ app.post("/api/signal", async (req, res) => {
 
     const buys = results.filter(x => x.analysis.direction === "BUY").length;
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
+    const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
     let signal = "NO SETUP";
     if (buys >= 4 && a.direction === "BUY") signal = "BUY";
@@ -162,9 +166,10 @@ app.post("/api/signal", async (req, res) => {
       });
     }
 
+    const alignedCount = signal === "BUY" ? buys : sells;
     const confidence = Math.min(
       95,
-      Math.round(55 + Math.max(buys, sells) * 5 + Math.abs(a.score) * 3)
+      Math.round(50 + alignedCount * 5 + Math.abs(a.score) * 3 - mixed * 2)
     );
 
     const riskMultiplier = style === "scalping" ? 1.2 : 1.8;
@@ -172,10 +177,8 @@ app.post("/api/signal", async (req, res) => {
     const rewardDistance = stopDistance * 2;
 
     const entry = a.last;
-    const stopLoss = signal === "BUY"
-      ? entry - stopDistance : entry + stopDistance;
-    const takeProfit = signal === "BUY"
-      ? entry + rewardDistance : entry - rewardDistance;
+    const stopLoss = signal === "BUY" ? entry - stopDistance : entry + stopDistance;
+    const takeProfit = signal === "BUY" ? entry + rewardDistance : entry - rewardDistance;
 
     const precision = entry < 1 ? 5 : 3;
 
@@ -192,17 +195,22 @@ app.post("/api/signal", async (req, res) => {
 
     const forecasts = results.map(item => {
       const x = item.analysis;
-      const direction = x.direction === "MIXED"
-        ? (x.momentum >= 0 ? "UP" : "DOWN")
-        : x.direction === "BUY" ? "UP" : "DOWN";
+      const baseDir = x.momentum >= 0 ? "UP" : "DOWN";
+      const scoreStrength = Math.min(85, 50 + Math.abs(x.score) * 7);
 
-      const confidenceEstimate = Math.min(85, 50 + Math.abs(x.score) * 7);
+      const candle1Dir = baseDir;
+      const candle2Dir = x.rsi > 65 ? "DOWN"
+                       : x.rsi < 35 ? "UP"
+                       : baseDir;
+
+      const c1Conf = Math.round(scoreStrength);
+      const c2Conf = Math.max(50, c1Conf - 5);
 
       return {
         timeframe: item.timeframe,
         nextTwo: [
-          { direction, confidence: confidenceEstimate },
-          { direction, confidence: Math.max(50, confidenceEstimate - 5) }
+          { direction: candle1Dir, confidence: c1Conf },
+          { direction: candle2Dir, confidence: c2Conf }
         ]
       };
     });
@@ -216,14 +224,11 @@ app.post("/api/signal", async (req, res) => {
     });
 
   } catch (error) {
-    res.status(502).json({
-      error: error.message || "Market data request failed"
-    });
+    res.status(502).json({ error: error.message || "Market data request failed" });
   }
 });
 
 const PORT = process.env.PORT || 3000;
-
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`GPT Trade Pro running on port ${PORT}`);
 });
