@@ -239,7 +239,6 @@ let currentActiveSignal=null;
 
 const $=id=>document.getElementById(id);
 
-// Trimmed to proven / major pairs
 const choices=[
 'EUR/USD',
 'GBP/USD',
@@ -591,8 +590,7 @@ $('allResults').insertAdjacentHTML('beforeend',`
 <div class="reading"><div class="ricon">!</div><div><b>${escapeHTML(symbol)}</b><small>${escapeHTML(error.message)}</small></div></div>`);
 }
 
-// 15 seconds between pairs instead of 60
-if(scanningAll&&i<choices.length-1)await wait(15000);
+if(scanningAll&&i<choices.length-1)await wait(60000);
 }
 
 scanningAll=false;
