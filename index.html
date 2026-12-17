@@ -146,8 +146,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <div class="readinghead"><b>Readings · real quotes</b><small id="count">0 of 8</small></div>
 
 <div class="panel" id="forecastPanel">
-<b>Next two candle outlook</b>
-<div class="note" style="margin:5px 0 9px">Estimated direction for each timeframe · not guaranteed</div>
+<b>Timeframe breakdown · real analysis</b>
+<div class="note" style="margin:5px 0 9px">Actual BUY / SELL / MIXED status for each active timeframe</div>
 <div class="readings" id="forecastReadings">
 <div class="reading"><div class="ricon">—</div><div><b>1m</b><small>Awaiting scan</small></div></div>
 </div>
@@ -421,11 +421,9 @@ throw new Error(data.error||'Signal request failed: '+response.status);
 return data;
 }
 
-function getForecastIcon(nextTwo){
-if(!nextTwo||!nextTwo.length)return '—';
-const dir=nextTwo[0].direction;
-if(dir==='UP')return '↗';
-if(dir==='DOWN')return '↘';
+function getBreakdownIcon(dir){
+if(dir==='BUY')return '↗';
+if(dir==='SELL')return '↘';
 return '—';
 }
 
@@ -448,14 +446,14 @@ $('readings').innerHTML=vals.map((v,i)=>`
 
 const forecasts=data.forecasts||[];
 $('forecastReadings').innerHTML=forecasts.map(f=>{
-const icon=getForecastIcon(f.nextTwo);
+const dir=f.direction||'MIXED';
+const icon=getBreakdownIcon(dir);
+const scoreText=f.score!==undefined?('Score: '+f.score):'';
+const rsiText=f.rsi!==undefined?(' · RSI: '+Number(f.rsi).toFixed(1)):'';
 return `
 <div class="reading"><div class="ricon">${icon}</div><div>
-<b>${escapeHTML(f.timeframe)}</b><small>${
-f.nextTwo
-?'Candle 1: '+escapeHTML(f.nextTwo[0].direction)+' ('+escapeHTML(f.nextTwo[0].confidence)+'%) · Candle 2: '+escapeHTML(f.nextTwo[1].direction)+' ('+escapeHTML(f.nextTwo[1].confidence)+'%)'
-:'Forecast unavailable'
-}</small></div></div>`;
+<b>${escapeHTML(f.timeframe)} · ${escapeHTML(dir)}</b>
+<small>${scoreText}${rsiText}</small></div></div>`;
 }).join('');
 
 $('count').textContent=vals.length+' of 8';
