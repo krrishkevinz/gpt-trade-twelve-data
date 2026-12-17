@@ -11,8 +11,7 @@ app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
 
-// Reduced to 4 key timeframes to stay safely under Twelve Data's 8 credits/min limit
-const TIMEFRAMES = ["15min", "1h", "4h", "1day"];
+const TIMEFRAMES = ["1min", "5min", "15min", "30min", "1h", "4h", "1day"];
 
 function ema(values, period) {
   if (!values.length) return 0;
@@ -49,32 +48,18 @@ function wilderRsi(values, period = 14) {
   return 100 - 100 / (1 + rs);
 }
 
-function getRiskSettings(symbol, style) {
-  const isGold = symbol.toUpperCase().includes("XAU");
-  const isCrypto = symbol.toUpperCase().includes("BTC");
+function getPipValue(symbol) {
+  const s = symbol.toUpperCase();
+  if (s.includes("JPY")) return 0.01;
+  if (s.includes("XAU") || s.includes("BTC")) return 0;
+  return 0.0001;
+}
 
-  if (isGold) {
-    return {
-      riskMultiplier: style === "scalping" ? 2.0 : 2.8,
-      rewardRatio: 1.8,
-      rangeFilter: 0.30,
-      momentumFilter: 0.45
-    };
-  }
-  if (isCrypto) {
-    return {
-      riskMultiplier: style === "scalping" ? 1.8 : 2.5,
-      rewardRatio: 2.0,
-      rangeFilter: 0.30,
-      momentumFilter: 0.45
-    };
-  }
-  return {
-    riskMultiplier: style === "scalping" ? 1.2 : 1.8,
-    rewardRatio: 2.0,
-    rangeFilter: 0.25,
-    momentumFilter: 0.35
-  };
+function getTargetPips(timeframe) {
+  if (timeframe === "1min" || timeframe === "5min") return { tp: 20, sl: 10 };
+  if (timeframe === "15min" || timeframe === "30min") return { tp: 30, sl: 15 };
+  if (timeframe === "1h") return { tp: 40, sl: 20 };
+  return { tp: 50, sl: 25 };
 }
 
 function analyse(candles, symbol = "EUR/USD") {
@@ -103,31 +88,25 @@ function analyse(candles, symbol = "EUR/USD") {
   }
   atr /= 14;
 
-  const settings = getRiskSettings(symbol, "swing");
   const emaGap = Math.abs(fast - slow);
-  const isRanging = emaGap < atr * settings.rangeFilter;
-  const strongMomentum = Math.abs(momentum) >= atr * settings.momentumFilter;
-  const rsiBlocksBuy = rsi > 70;
-  const rsiBlocksSell = rsi < 30;
+  const deadFlat = emaGap < atr * 0.05;
+  const rsiBlocksBuy = rsi > 75;
+  const rsiBlocksSell = rsi < 25;
 
   let score = 0;
-  if (!isRanging) {
-    if (fast > slow) score += 2;
-    if (fast < slow) score -= 2;
-    if (last > fast) score++;
-    if (last < fast) score--;
-  }
-  if (strongMomentum) {
-    if (momentum > 0) score += 2;
-    if (momentum < 0) score -= 2;
-  }
+  if (fast > slow) score += 2;
+  if (fast < slow) score -= 2;
+  if (last > fast) score++;
+  if (last < fast) score--;
+  if (momentum > 0) score += 2;
+  if (momentum < 0) score -= 2;
   if (rsi > 52 && rsi < 70) score++;
   if (rsi < 48 && rsi > 30) score--;
 
   let direction = "MIXED";
-  if (score >= 3 && !rsiBlocksBuy) direction = "BUY";
-  if (score <= -3 && !rsiBlocksSell) direction = "SELL";
-  if (isRanging) direction = "MIXED";
+  if (score > 0 && !rsiBlocksBuy) direction = "BUY";
+  if (score < 0 && !rsiBlocksSell) direction = "SELL";
+  if (deadFlat) direction = "MIXED";
 
   const recentHigh = Math.max(...highs.slice(-20));
   const recentLow = Math.min(...lows.slice(-20));
@@ -136,7 +115,7 @@ function analyse(candles, symbol = "EUR/USD") {
     direction, score, last, fast, slow,
     momentum, rsi, atr,
     recentHigh, recentLow,
-    isRanging
+    deadFlat
   };
 }
 
@@ -174,7 +153,7 @@ app.get("/api/health", (req, res) => {
 app.post("/api/signal", async (req, res) => {
   try {
     const symbol = req.body.symbol;
-    const selected = req.body.timeframe || req.body.interval || "4h";
+    const selected = req.body.timeframe || req.body.interval || "1h";
     const style = req.body.style || "swing";
     const apiKey = req.body.apiKey || req.body.apikey ||
                    process.env.TWELVE_DATA_API_KEY;
@@ -200,28 +179,41 @@ app.post("/api/signal", async (req, res) => {
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
     const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
-    // Need at least 3 of 4 timeframes aligned
     let signal = "NO SETUP";
-    if (buys >= 3 && a.direction === "BUY") signal = "BUY";
-    if (sells >= 3 && a.direction === "SELL") signal = "SELL";
+    if (a.direction === "BUY" && buys >= 3) signal = "BUY";
+    else if (a.direction === "SELL" && sells >= 3) signal = "SELL";
+    else if (a.direction === "MIXED") {
+      if (buys > sells) signal = "BUY";
+      else if (sells > buys) signal = "SELL";
+    } else {
+      if (!a.deadFlat) signal = a.direction;
+    }
 
     if (signal === "NO SETUP") {
       return res.status(422).json({
-        error: "No confirmed setup. Need at least 3 aligned timeframes."
+        error: "No confirmed setup. Market is flat or extreme RSI."
       });
     }
 
     const alignedCount = signal === "BUY" ? buys : sells;
     const confidence = Math.min(
       95,
-      Math.round(55 + alignedCount * 6 + Math.abs(a.score) * 3 - mixed * 2)
+      Math.max(55, Math.round(55 + alignedCount * 4 + Math.abs(a.score) * 3))
     );
 
-    const settings = getRiskSettings(symbol, style);
-    const stopDistance = Math.max(a.atr * settings.riskMultiplier, a.last * 0.0001);
-    const rewardDistance = stopDistance * settings.rewardRatio;
-
     const entry = a.last;
+    const pip = getPipValue(symbol);
+    const target = getTargetPips(selected);
+
+    let stopDistance, rewardDistance;
+    if (pip > 0) {
+      stopDistance = target.sl * pip;
+      rewardDistance = target.tp * pip;
+    } else {
+      stopDistance = Math.max(a.atr * 1.8, entry * 0.001);
+      rewardDistance = stopDistance * 2;
+    }
+
     const stopLoss = signal === "BUY" ? entry - stopDistance : entry + stopDistance;
     const takeProfit = signal === "BUY" ? entry + rewardDistance : entry - rewardDistance;
 
@@ -240,23 +232,11 @@ app.post("/api/signal", async (req, res) => {
 
     const forecasts = results.map(item => {
       const x = item.analysis;
-      const baseDir = x.momentum >= 0 ? "UP" : "DOWN";
-      const scoreStrength = Math.min(85, 50 + Math.abs(x.score) * 6);
-
-      const candle1Dir = baseDir;
-      const candle2Dir = x.rsi > 65 ? "DOWN"
-                       : x.rsi < 35 ? "UP"
-                       : baseDir;
-
-      const c1Conf = Math.round(scoreStrength);
-      const c2Conf = Math.max(50, c1Conf - 5);
-
       return {
         timeframe: item.timeframe,
-        nextTwo: [
-          { direction: candle1Dir, confidence: c1Conf },
-          { direction: candle2Dir, confidence: c2Conf }
-        ]
+        direction: x.direction,
+        score: x.score,
+        rsi: x.rsi
       };
     });
 
@@ -277,7 +257,7 @@ async function runBacktest(req, res) {
   try {
     const params = req.method === "GET" ? req.query : req.body;
     const symbol = params.symbol || "EUR/USD";
-    const interval = params.timeframe || "15min";
+    const interval = params.timeframe || "1h";
     const style = params.style || "swing";
     const apiKey = params.apiKey || params.apikey || process.env.TWELVE_DATA_API_KEY;
 
@@ -299,11 +279,12 @@ async function runBacktest(req, res) {
     }
 
     const candles = [...data.values].reverse();
+    const pip = getPipValue(symbol);
+    const target = getTargetPips(interval);
 
     let trades = [];
     let wins = 0, losses = 0, timeouts = 0;
 
-    const settings = getRiskSettings(symbol, style);
     const maxHoldCandles =
       interval === "1min" ? 30 :
       interval === "5min" ? 40 :
@@ -335,35 +316,37 @@ async function runBacktest(req, res) {
       atr /= 14;
 
       const emaGap = Math.abs(fast - slow);
-      const isRanging = emaGap < atr * settings.rangeFilter;
-      const strongMomentum = Math.abs(momentum) >= atr * settings.momentumFilter;
-      const rsiBlocksBuy = rsiVal > 70;
-      const rsiBlocksSell = rsiVal < 30;
+      const deadFlat = emaGap < atr * 0.05;
+      const rsiBlocksBuy = rsiVal > 75;
+      const rsiBlocksSell = rsiVal < 25;
 
       let score = 0;
-      if (!isRanging) {
-        if (fast > slow) score += 2;
-        if (fast < slow) score -= 2;
-        if (last > fast) score++;
-        if (last < fast) score--;
-      }
-      if (strongMomentum) {
-        if (momentum > 0) score += 2;
-        if (momentum < 0) score -= 2;
-      }
+      if (fast > slow) score += 2;
+      if (fast < slow) score -= 2;
+      if (last > fast) score++;
+      if (last < fast) score--;
+      if (momentum > 0) score += 2;
+      if (momentum < 0) score -= 2;
       if (rsiVal > 52 && rsiVal < 70) score++;
       if (rsiVal < 48 && rsiVal > 30) score--;
 
       let direction = "MIXED";
-      if (score >= 3 && !rsiBlocksBuy) direction = "BUY";
-      if (score <= -3 && !rsiBlocksSell) direction = "SELL";
-      if (isRanging) direction = "MIXED";
+      if (score > 0 && !rsiBlocksBuy) direction = "BUY";
+      if (score < 0 && !rsiBlocksSell) direction = "SELL";
+      if (deadFlat) direction = "MIXED";
 
       if (direction === "MIXED") continue;
 
       const entry = last;
-      const stopDistance = Math.max(atr * settings.riskMultiplier, entry * 0.0001);
-      const rewardDistance = stopDistance * settings.rewardRatio;
+      let stopDistance, rewardDistance;
+      if (pip > 0) {
+        stopDistance = target.sl * pip;
+        rewardDistance = target.tp * pip;
+      } else {
+        stopDistance = Math.max(atr * 1.8, entry * 0.001);
+        rewardDistance = stopDistance * 2;
+      }
+
       const sl = direction === "BUY" ? entry - stopDistance : entry + stopDistance;
       const tp = direction === "BUY" ? entry + rewardDistance : entry - rewardDistance;
 
