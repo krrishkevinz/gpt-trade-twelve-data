@@ -11,7 +11,8 @@ app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
 
-const TIMEFRAMES = ["1min", "5min", "15min", "30min", "1h", "4h", "1day"];
+// Reduced to 4 key timeframes to stay safely under Twelve Data's 8 credits/min limit
+const TIMEFRAMES = ["15min", "1h", "4h", "1day"];
 
 function ema(values, period) {
   if (!values.length) return 0;
@@ -199,21 +200,21 @@ app.post("/api/signal", async (req, res) => {
     const sells = results.filter(x => x.analysis.direction === "SELL").length;
     const mixed = results.filter(x => x.analysis.direction === "MIXED").length;
 
-    // Changed from 5 to 4 for better signal frequency while keeping strict filters
+    // Need at least 3 of 4 timeframes aligned
     let signal = "NO SETUP";
-    if (buys >= 4 && a.direction === "BUY") signal = "BUY";
-    if (sells >= 4 && a.direction === "SELL") signal = "SELL";
+    if (buys >= 3 && a.direction === "BUY") signal = "BUY";
+    if (sells >= 3 && a.direction === "SELL") signal = "SELL";
 
     if (signal === "NO SETUP") {
       return res.status(422).json({
-        error: "No confirmed setup. Need at least 4 aligned timeframes."
+        error: "No confirmed setup. Need at least 3 aligned timeframes."
       });
     }
 
     const alignedCount = signal === "BUY" ? buys : sells;
     const confidence = Math.min(
       95,
-      Math.round(50 + alignedCount * 5 + Math.abs(a.score) * 3 - mixed * 2)
+      Math.round(55 + alignedCount * 6 + Math.abs(a.score) * 3 - mixed * 2)
     );
 
     const settings = getRiskSettings(symbol, style);
