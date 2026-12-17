@@ -239,13 +239,16 @@ let currentActiveSignal=null;
 
 const $=id=>document.getElementById(id);
 
+// Trimmed to proven / major pairs
 const choices=[
-'EUR/USD','GBP/USD','USD/JPY','USD/CHF','USD/CAD',
-'AUD/USD','NZD/USD','EUR/GBP','EUR/JPY','EUR/CHF',
-'EUR/CAD','EUR/AUD','EUR/NZD','GBP/JPY','GBP/CHF',
-'GBP/CAD','GBP/AUD','GBP/NZD','AUD/JPY','AUD/CHF',
-'AUD/CAD','AUD/NZD','CAD/JPY','CAD/CHF','NZD/JPY',
-'NZD/CHF','NZD/CAD','CHF/JPY','XAU/USD','BTC/USD'
+'EUR/USD',
+'GBP/USD',
+'USD/CHF',
+'USD/CAD',
+'AUD/USD',
+'NZD/USD',
+'EUR/JPY',
+'GBP/JPY'
 ];
 
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({
@@ -588,7 +591,8 @@ $('allResults').insertAdjacentHTML('beforeend',`
 <div class="reading"><div class="ricon">!</div><div><b>${escapeHTML(symbol)}</b><small>${escapeHTML(error.message)}</small></div></div>`);
 }
 
-if(scanningAll&&i<choices.length-1)await wait(60000);
+// 15 seconds between pairs instead of 60
+if(scanningAll&&i<choices.length-1)await wait(15000);
 }
 
 scanningAll=false;
