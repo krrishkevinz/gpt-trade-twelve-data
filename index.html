@@ -72,10 +72,29 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 .hidden{display:none!important}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-120%);z-index:99;background:linear-gradient(#113f45,#0a252c);border:1px solid #4bdccf;color:#b9fff3;padding:11px 16px;border-radius:14px;font-size:13px;font-weight:800;box-shadow:0 8px 24px #000a;transition:transform .28s ease;max-width:90vw;text-align:center}
 .toast.show{transform:translateX(-50%) translateY(0)}
+.gate{position:fixed;inset:0;z-index:999;background:radial-gradient(ellipse at 50% 0%,#283447 0,#111722 52%,#090f19 100%);display:grid;place-items:center;padding:20px}
+.gate-box{width:100%;max-width:360px;background:linear-gradient(145deg,#263346,#1b2635);border:1px solid #718199;border-radius:18px;padding:20px;text-align:center}
+.gate-box h2{margin:0 0 8px;color:#a5ffe9}
+.gate-box p{font-size:12px;color:#aebdce;margin:0 0 14px}
+.gate-box input{width:100%;padding:12px;border-radius:10px;background:#111d2c;color:#fff;border:1px solid #60748c;margin-bottom:10px;text-align:center;font-size:16px}
+.gate-box button{width:100%;padding:13px;border:1px solid #6ffff0;border-radius:12px;background:linear-gradient(#2ce6c9,#06a997);color:white;font-weight:900}
+.gate-err{color:#ff7884;font-size:12px;min-height:18px;margin-top:8px}
 @media(min-width:600px){.app{border-left:1px solid #263c59;border-right:1px solid #263c59}}
 </style>
 </head>
 <body>
+
+<!-- PASSWORD GATE -->
+<div class="gate" id="gate">
+  <div class="gate-box">
+    <h2>GPT trading</h2>
+    <p>Enter password to access signals</p>
+    <input id="gatePass" type="password" placeholder="Password" autocomplete="off">
+    <button id="gateBtn">Unlock</button>
+    <div class="gate-err" id="gateErr"></div>
+  </div>
+</div>
+
 <div class="app">
 <header>
 <div class="brand"><span class="brandicon">⌁</span> GPT trading</div>
@@ -238,6 +257,34 @@ let autoRefreshTimer=null;
 let currentActiveSignal=null;
 
 const $=id=>document.getElementById(id);
+
+// Password gate
+if(localStorage.getItem('gptGatePassOk')==='true'){
+  $('gate').classList.add('hidden');
+}
+$('gateBtn').onclick=async()=>{
+  const pass=$('gatePass').value;
+  $('gateErr').textContent='Checking...';
+  try{
+    const res=await fetch('/api/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password:pass})
+    });
+    if(res.ok){
+      localStorage.setItem('gptGatePassOk','true');
+      $('gate').classList.add('hidden');
+      $('gateErr').textContent='';
+    } else {
+      $('gateErr').textContent='Wrong password';
+    }
+  }catch{
+    $('gateErr').textContent='Server waking up... try again in a moment';
+  }
+};
+$('gatePass').addEventListener('keydown',e=>{
+  if(e.key==='Enter')$('gateBtn').click();
+});
 
 const choices=[
 'EUR/USD',
