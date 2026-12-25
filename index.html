@@ -1,9 +1,10 @@
+
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>GPT Trade Pro</title>
+<title>GPT Trade Twelve Data</title>
 <style>
 :root{--bg:#111722;--panel:#202b3b;--panel2:#273548;--line:#53657b;--cyan:#22e6d0;--green:#21e6ae;--gold:#d9a52b;--muted:#aebccc;--white:#f4f8ff;--red:#ff5d69}
 *{box-sizing:border-box}
@@ -72,28 +73,13 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 .hidden{display:none!important}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-120%);z-index:99;background:linear-gradient(#113f45,#0a252c);border:1px solid #4bdccf;color:#b9fff3;padding:11px 16px;border-radius:14px;font-size:13px;font-weight:800;box-shadow:0 8px 24px #000a;transition:transform .28s ease;max-width:90vw;text-align:center}
 .toast.show{transform:translateX(-50%) translateY(0)}
-.gate{position:fixed;inset:0;z-index:999;background:radial-gradient(ellipse at 50% 0%,#283447 0,#111722 52%,#090f19 100%);display:grid;place-items:center;padding:20px}
-.gate-box{width:100%;max-width:360px;background:linear-gradient(145deg,#263346,#1b2635);border:1px solid #718199;border-radius:18px;padding:20px;text-align:center}
-.gate-box h2{margin:0 0 8px;color:#a5ffe9}
-.gate-box p{font-size:12px;color:#aebdce;margin:0 0 14px}
-.gate-box input{width:100%;padding:12px;border-radius:10px;background:#111d2c;color:#fff;border:1px solid #60748c;margin-bottom:10px;text-align:center;font-size:16px}
-.gate-box button{width:100%;padding:13px;border:1px solid #6ffff0;border-radius:12px;background:linear-gradient(#2ce6c9,#06a997);color:white;font-weight:900}
-.gate-err{color:#ff7884;font-size:12px;min-height:18px;margin-top:8px}
+.gate{position:fixed;inset:0;z-index:999;background:radial-gradient(ellipse at 50% 0%,#283447 0,#111722 52%,#090f19 100%);display:grid;place-items:center;padding:20px}.gate-box{width:100%;max-width:360px;background:linear-gradient(145deg,#263346,#1b2635);border:1px solid #718199;border-radius:18px;padding:20px;text-align:center}.gate-box h2{margin:0 0 8px;color:#a5ffe9}.gate-box p{font-size:12px;color:#aebdce;margin:0 0 14px}.gate-box input{width:100%;padding:12px;border-radius:10px;background:#111d2c;color:#fff;border:1px solid #60748c;margin-bottom:10px;text-align:center;font-size:16px}.gate-box button{width:100%;padding:13px;border:1px solid #6ffff0;border-radius:12px;background:linear-gradient(#2ce6c9,#06a997);color:white;font-weight:900}.gate-err{color:#ff7884;font-size:12px;min-height:18px;margin-top:8px}
 @media(min-width:600px){.app{border-left:1px solid #263c59;border-right:1px solid #263c59}}
 </style>
 </head>
 <body>
 
-<!-- PASSWORD GATE -->
-<div class="gate" id="gate">
-  <div class="gate-box">
-    <h2>GPT trading</h2>
-    <p>Enter password to access signals</p>
-    <input id="gatePass" type="password" placeholder="Password" autocomplete="off">
-    <button id="gateBtn">Unlock</button>
-    <div class="gate-err" id="gateErr"></div>
-  </div>
-</div>
+<div class="gate" id="gate"><div class="gate-box"><h2>GPT trading</h2><p>Enter your app password to access signals</p><input id="gatePass" type="password" placeholder="App password" autocomplete="current-password"><button id="gateBtn">Unlock</button><div class="gate-err" id="gateErr"></div></div></div>
 
 <div class="app">
 <header>
@@ -131,8 +117,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <button data-tf="15min" data-exp="900">S15</button>
 <button data-tf="30min" data-exp="1800">S30</button>
 <button data-tf="1h" data-exp="3600">H1</button>
-<button data-tf="4h" data-exp="18000">H5</button>
-<button data-tf="1day" data-exp="54000">H15</button>
+<button data-tf="4h" data-exp="14400">H4</button>
+<button data-tf="1day" data-exp="86400">D1</button>
 </div>
 
 <div class="expirybar" id="expiryBar">
@@ -146,7 +132,7 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <div><div class="signalword" id="signal">—</div><div class="signalhint" id="signalHint">Signal will appear after scanning</div></div>
 </div>
 <div class="strength">
-<div class="strengthtop"><b>Signal strength</b><span id="strengthText">—</span></div>
+<div class="strengthtop"><b>Timeframe agreement</b><span id="strengthText">—</span></div>
 <div class="bars"><i id="bar1"></i><i id="bar2"></i><i id="bar3"></i></div>
 </div>
 </div>
@@ -183,7 +169,7 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 <div class="reading"><div class="ricon">✓</div><div><b>Summary</b><small>Awaiting data</small></div></div>
 </div>
 
-<p class="note" style="margin:12px 4px">Signals are estimates based on historical candles, not guarantees. The scanner will not invent a BUY or SELL when data is mixed or unavailable.</p>
+<p class="note" style="margin:12px 4px">Signals are technical-analysis estimates, not guarantees. Timeframe agreement is not a win probability. The scanner requires strong alignment and will show NO SETUP when conditions disagree.</p>
 </section>
 
 <section id="settings" class="settings hidden">
@@ -197,8 +183,6 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 
 <div class="panel">
 <h3>Signal options</h3>
-<label>Trading style</label>
-<select id="style"><option value="scalping">Scalping</option><option value="swing">Swing trading</option></select>
 <label>Analysis timeframe</label>
 <select id="tf">
 <option value="1min">1min</option>
@@ -219,13 +203,8 @@ header{height:58px;display:flex;align-items:center;justify-content:space-between
 </div>
 
 <div class="panel">
-<h3>Automatic MT5 trading</h3>
-<label><input type="checkbox" id="autoTrade"> Enable auto trading (MT5 EA connection required)</label>
-<label>Risk per trade (%)</label>
-<input id="risk" type="number" value="0.5" min="0.1" max="1" step="0.1">
-<label>Maximum open trades</label>
-<input id="maxTrades" type="number" value="1" min="1" max="5">
-<p class="note">This setting does not execute trades. MT5 execution is not connected. Keep live trading disabled until a secured relay and demo-tested Expert Advisor are completed.</p>
+<h3>Execution mode</h3>
+<p class="note"><b>Signals only.</b> This project does not connect to MT5 or place trades automatically.</p>
 </div>
 </section>
 
@@ -257,34 +236,19 @@ let autoRefreshTimer=null;
 let currentActiveSignal=null;
 
 const $=id=>document.getElementById(id);
-
-// Password gate
-if(localStorage.getItem('gptGatePassOk')==='true'){
-  $('gate').classList.add('hidden');
-}
+let appPassword=sessionStorage.getItem('gptAppPassword')||'';
+if(appPassword)$('gate').classList.add('hidden');
 $('gateBtn').onclick=async()=>{
   const pass=$('gatePass').value;
-  $('gateErr').textContent='Checking...';
+  $('gateErr').textContent='Checking…';
   try{
-    const res=await fetch('/api/login',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({password:pass})
-    });
-    if(res.ok){
-      localStorage.setItem('gptGatePassOk','true');
-      $('gate').classList.add('hidden');
-      $('gateErr').textContent='';
-    } else {
-      $('gateErr').textContent='Wrong password';
-    }
-  }catch{
-    $('gateErr').textContent='Server waking up... try again in a moment';
-  }
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pass})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||'Login failed');
+    appPassword=pass;sessionStorage.setItem('gptAppPassword',pass);$('gate').classList.add('hidden');$('gateErr').textContent='';
+  }catch(e){$('gateErr').textContent=e.message;}
 };
-$('gatePass').addEventListener('keydown',e=>{
-  if(e.key==='Enter')$('gateBtn').click();
-});
+$('gatePass').addEventListener('keydown',e=>{if(e.key==='Enter')$('gateBtn').click();});
 
 const choices=[
 'EUR/USD',
@@ -427,11 +391,6 @@ $('status').textContent='API key saved on this device.';
 toast('API key saved');
 };
 
-$('autoTrade').checked=localStorage.getItem('gptAutoTrade')==='true';
-$('autoTrade').onchange=()=>{
-localStorage.setItem('gptAutoTrade',$('autoTrade').checked?'true':'false');
-};
-
 $('autoRefresh').checked=localStorage.getItem('gptAutoRefresh')!=='false';
 $('autoRefresh').onchange=()=>{
 localStorage.setItem('gptAutoRefresh',$('autoRefresh').checked?'true':'false');
@@ -446,11 +405,10 @@ async function requestSignal(symbol){
 const key=getApiKey();
 const response=await fetch('/api/signal',{
 method:'POST',
-headers:{'Content-Type':'application/json'},
+headers:{'Content-Type':'application/json','x-app-password':appPassword},
 body:JSON.stringify({
 symbol:symbol,
 timeframe:selectedTimeframe,
-style:$('style').value,
 apiKey:key
 })
 });
@@ -465,6 +423,7 @@ return {noSetup:true,message:data.error||'No qualifying setup'};
 if(!response.ok){
 throw new Error(data.error||'Signal request failed: '+response.status);
 }
+if(data.signal==='NO SETUP')return {noSetup:true,message:data.message||'No confirmed multi-timeframe setup',forecasts:data.forecasts};
 return data;
 }
 
@@ -479,10 +438,10 @@ $('signal').textContent=data.signal;
 $('signal').className='signalword '+(data.signal==='SELL'?'sell':'');
 $('signalHint').textContent='Signal based on market candle data';
 $('instruction').textContent='Signal: '+data.signal+' · Entry '+data.entry+' · SL '+data.stopLoss+' · TP '+data.takeProfit;
-$('strengthText').textContent=data.confidence+'%';
+$('strengthText').textContent=(data.alignment??0)+'% aligned';
 
 ['bar1','bar2','bar3'].forEach((id,i)=>{
-$(id).classList.toggle('on',data.confidence>=((i+1)*30));
+$(id).classList.toggle('on',(data.alignment??0)>=((i+1)*30));
 });
 
 const vals=data.readings||[];
@@ -530,14 +489,13 @@ $('status').textContent='Fetching live candle data…';
 try{
 const data=await requestSignal(pair);
 if(data.noSetup){
-if(!isAuto){
-resetSignalUI();
+resetSignalUI(data.message);
 stopExpiryTimer();
 expiryEndsAt=0;
 $('expiryBar').classList.remove('expired');
 $('expiryText').textContent='No active signal';
 $('status').textContent=data.message;
-}
+currentActiveSignal=null;
 return;
 }
 if(data.signal!=='BUY'&&data.signal!=='SELL')throw new Error('Backend did not return a valid BUY or SELL signal.');
@@ -551,7 +509,7 @@ currentActiveSignal=sigKey;
 showSignal(data);
 startExpiryTimer();
 signalAlert();
-toast(data.signal+' '+data.symbol+' · '+data.confidence+'% strength');
+toast(data.signal+' '+data.symbol+' · '+data.alignment+'% timeframe agreement');
 }catch(error){
 if(!isAuto){
 resetSignalUI('Signal unavailable');
@@ -622,7 +580,7 @@ found++;
 $('allResults').insertAdjacentHTML('beforeend',`
 <div class="reading"><div class="ricon">${data.signal==='BUY'?'↗':'↘'}</div><div>
 <b>${escapeHTML(symbol)} · ${escapeHTML(data.signal)}</b>
-<small>Confidence: ${escapeHTML(data.confidence)}%<br>
+<small>Timeframe agreement: ${escapeHTML(data.alignment)}%<br>
 Entry: ${escapeHTML(data.entry)}<br>
 SL: ${escapeHTML(data.stopLoss)} · TP: ${escapeHTML(data.takeProfit)}</small>
 </div></div>`);
